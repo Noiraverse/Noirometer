@@ -1,0 +1,38 @@
+# A made-up PC, so that pictures of the app show nobody's real programs. `noirometer --demo` starts it.
+use programs
+
+fn some(seed: int, most: int) -> int
+  return bit_and(shift_right(wrapping_mul(seed + 7919, 6364136223846793005), 20), 1048575) % most
+
+fn read_demo(r: Reader)
+  let names = ["browser.exe", "paint.exe", "music.exe", "editor.exe", "mail.exe", "photos.exe", "chat.exe", "game launcher.exe", "backup.exe", "calendar.exe", "notes.exe", "video call.exe", "sync.exe", "printer.exe", "weather.exe", "clock.exe", "maps.exe", "archive.exe", "terminal.exe", "sound settings.exe", "keyboard.exe", "updates.exe", "search.exe", "desktop.exe"]
+  let sizes = [310, 420, 95, 260, 140, 380, 210, 170, 60, 45, 38, 290, 52, 18, 33, 12, 120, 24, 47, 15, 9, 41, 73, 160]
+  let work = [24, 14, 8, 11, 1, 0, 3, 0, 9, 0, 0, 16, 2, 0, 0, 0, 0, 0, 4, 0, 0, 0, 1, 6]
+  let again = [14, 1, 1, 2, 1, 1, 5, 3, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 2, 1, 1, 1, 2, 1]
+  begin_round(r)
+  # A round is a second here, however fast they come.
+  r.passed = 1000000
+  r.cores = 16
+  let id = 400
+  let all = 0.0
+  for i, name in names
+    for k in 0..again[i]
+      id += 4 + some(id, 60) * 4
+      let wave = 1.0 + 0.5 * sin(number(r.round) * 0.35 + number(i))
+      let time = 0
+      let moved = 0
+      let p = get(r.known, id, none)
+      if p
+        time = p.time
+        moved = p.moved
+      else
+        add_program(r, id, 1, name, 0, 0)
+      time += int(number(work[i]) * wave * 800000.0 / number(again[i]))
+      if work[i] > 12
+        moved += int(number(some(id + r.round, 900000)) * wave)
+      update_program(r, r.known[id], (sizes[i] * 1048576 + some(id, 4000000)) // (1 + k // 2), time, moved, 4 + some(id, 40))
+      all += r.known[id].load
+  end_round(r)
+  r.load = all
+  r.memory_all = 34359738368
+  r.memory = 11811160064 + int(sin(number(r.round) * 0.12) * 900000000.0)

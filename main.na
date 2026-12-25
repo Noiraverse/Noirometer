@@ -1,0 +1,175 @@
+# Noirometer: shows what the PC is busy with, and ends programs.
+use noice
+use programs
+use windows
+use linux
+use demo
+
+const warm = 15774805
+const hot = 15226432
+const cool = 7253199
+const calm = 10339502
+
+record App search="" view=0 loads:[number] memories:[number] speeds:[number] rows:[Row] cells:[[text]] doomed:[int] name="" said="" find=false demo=false
+
+fn read_system(app: App, r: Reader) or mistake
+  if app.demo
+    read_demo(r)
+  else if platform() == "windows"
+    try read_windows(r)
+  else
+    try read_linux(r)
+
+fn end_program(p: Program) -> text
+  if platform() == "windows"
+    return end_windows(p)
+  return end_linux(p)
+
+fn main()
+  let app = App(demo=contains(args(), "--demo"))
+  let r = Reader()
+  let table = new_table()
+  refresh(app, r)
+  if app.demo
+    for i in 0..60
+      refresh(app, r)
+  let window = noice.open_quick("Noirometer", 860, 620)
+  noice.set_smallest(window, 520, 360)
+  let ui = noice.Ui()
+  if noice.system_is_light()
+    noice.set_theme(ui, noice.light_theme())
+  while noice.next_frame(window, ui, [96.0, -1.0, 0.0, -1.0])
+    if noice.every(window, 1.0)
+      refresh(app, r)
+    page(ui, app, r, table)
+
+fn new_table() -> noice.Table
+  return noice.Table(parts=[0.0, 100.0, 110.0, 150.0, 90.0], right=[1, 2, 3, 4], sort=2, down=true, key=0)
+
+fn remember(values: [number], value: number)
+  push(values, value)
+  if length(values) > 60
+    remove(values, 0)
+
+fn refresh(app: App, r: Reader)
+  read_system(app, r) else problem
+    app.said = problem.message
+    return
+  remember(app.loads, r.load)
+  remember(app.memories, number(r.memory // 1048576) * 100.0 / number(max(1, r.memory_all // 1048576)))
+  remember(app.speeds, number(r.speed))
+  fill_list(app, r)
+
+fn fill_list(app: App, r: Reader)
+  app.rows = rows_of(r, app.search, app.view == 0)
+  clear(app.cells)
+  for row in app.rows
+    let last = text(row.id)
+    if app.view == 0
+      last = text(row.count)
+    push(app.cells, [row.name, percent(row.load), noice.format_size(row.memory), speed_text(row.speed), last])
+
+fn percent(load: number) -> text
+  return noice.format_number(load, 1) + "%"
+
+fn speed_text(speed: int) -> text
+  if speed == 0
+    return ""
+  return noice.format_size(speed) + "/s"
+
+fn page(ui: noice.Ui, app: App, r: Reader, table: noice.Table)
+  noice.start_row(ui, [0.0, 0.0, 0.0])
+  card(ui, "Processor", percent(r.load), f"{r.cores} cores", app.loads, 100.0, warm)
+  card(ui, "Memory", noice.format_size(r.memory), "of " + noice.format_size(r.memory_all), app.memories, 100.0, cool)
+  let most = 1048576.0
+  for speed in app.speeds
+    most = max(most, speed)
+  card(ui, "Read and written", noice.format_size(r.speed) + "/s", "", app.speeds, most, calm)
+  noice.end_row(ui)
+
+  noice.start_row(ui, [0.0, 150.0, 110.0])
+  if app.find
+    noice.focus_next(ui)
+    app.find = false
+  let search = noice.edit(ui, app.search, "Find a program")
+  let view = noice.dropdown(ui, ["Programs", "Every process"], app.view)
+  if search != app.search or view != app.view
+    if view != app.view
+      table.chosen = -1
+      table.key = 0
+      if view == 1
+        table.key = 4
+    app.search = search
+    app.view = view
+    fill_list(app, r)
+  let chosen = table.chosen
+  let some = chosen >= 0 and chosen < length(app.rows)
+  noice.start_off(ui, not some)
+  let ends = noice.button(ui, "End program")
+  noice.end_off(ui)
+  noice.end_row(ui)
+
+  for i, row in app.rows
+    noice.color_cell(table, i, 0, ui.front)
+    if row.load >= 25.0
+      noice.color_cell(table, i, 1, hot)
+    else if row.load >= 1.0
+      noice.color_cell(table, i, 1, warm)
+    else
+      noice.color_cell(table, i, 1, ui.quiet)
+  let last = "Running"
+  if app.view == 1
+    last = "Number"
+  noice.table(ui, table, ["Program", "Processor", "Memory", "Read and written", last], app.cells)
+  if some and (ends or noice.shortcut(ui, "Delete")) and length(app.doomed) == 0
+    let row = app.rows[chosen]
+    app.name = row.name
+    app.doomed = [row.id]
+    if app.view == 0
+      app.doomed = programs_named(r, row.name)
+  if noice.shortcut(ui, "Ctrl+F")
+    app.find = true
+
+  noice.start_row(ui, [0.0, 0.0])
+  noice.words(ui, app.said, ui.quiet)
+  noice.words_right(ui, f"{length(r.known)} processes, {noice.format_int(r.threads)} threads", ui.quiet)
+  noice.end_row(ui)
+  if length(app.doomed) > 0
+    ask_to_end(ui, app, r)
+
+fn ask_to_end(ui: noice.Ui, app: App, r: Reader)
+  let what = "What isn't saved in it is lost."
+  if length(app.doomed) > 1
+    what = f"{length(app.doomed)} processes have this name, and all of them end. What isn't saved in them is lost."
+  let answer = noice.ask(ui, f"End {app.name}?", what, ["Cancel", "End"])
+  if answer < 0
+    return
+  if answer == 1 and app.demo
+    app.said = "Nothing ends here, because this PC is made up"
+  else if answer == 1
+    app.said = f"{app.name} has ended"
+    for id in app.doomed
+      let p = get(r.known, id, none)
+      if p
+        let why = end_program(p)
+        if why != ""
+          app.said = why
+  clear(app.doomed)
+
+# A value with its last minute behind it.
+fn card(ui: noice.Ui, name: text, value: text, more: text, values: [number], most: number, color: int)
+  let place = noice.next_place(ui, 100.0, 96.0)
+  let left = place[0]
+  let top = place[1]
+  let w = place[2]
+  let h = place[3]
+  noice.round_box(ui, left, top, w, h, 8.0, ui.panel)
+  let step = (w - 24.0) / 60.0
+  let from = 60 - length(values)
+  for i, one in values
+    let high = max(1.0, clamp(one / most, 0.0, 1.0) * 34.0)
+    noice.box(ui, left + 12.0 + number(from + i) * step, top + h - 10.0 - high, max(1.0, step - 1.0), high, noice.faded(color, 0.8))
+  noice.draw_text(ui, name, left + 12.0, top + 9.0, 1.0, ui.quiet)
+  noice.draw_text(ui, value, left + 12.0, top + 25.0, 1.5, ui.front)
+  let wide = noice.text_width(ui, value, 1.5)
+  noice.draw_text(ui, more, left + 20.0 + wide, top + 30.0, 1.0, ui.quiet)

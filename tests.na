@@ -1,0 +1,69 @@
+use programs
+use demo
+
+fn made() -> Reader
+  let r = Reader(cores=4)
+  begin_round(r)
+  r.passed = 1000000
+  add_program(r, 8, 1, "cat.exe", 0, 100)
+  add_program(r, 12, 1, "cat.exe", 0, 0)
+  add_program(r, 16, 1, "Dog.exe", 0, 0)
+  # A whole second of one core of four is 25%.
+  update_program(r, r.known[8], 1000, 10000000, 600, 3)
+  update_program(r, r.known[12], 500, 5000000, 0, 2)
+  update_program(r, r.known[16], 70, 0, 0, 1)
+  end_round(r)
+  return r
+
+fn test_load()
+  let r = made()
+  expect(r.known[8].load == 25.0)
+  expect(r.known[8].speed == 500)
+  expect(r.threads == 6)
+  expect(r.speed == 500)
+
+fn test_together()
+  let rows = rows_of(made(), "", true)
+  expect(length(rows) == 2)
+  expect(rows[0].name == "cat.exe")
+  expect(rows[0].count == 2)
+  expect(rows[0].load == 37.5)
+  expect(rows[0].memory == 1500)
+
+fn test_every_process()
+  expect(length(rows_of(made(), "", false)) == 3)
+
+fn test_search()
+  let dogs = rows_of(made(), " dog ", true)
+  expect(length(dogs) == 1 and dogs[0].id == 16)
+  let twelve = rows_of(made(), "12", false)
+  expect(length(twelve) == 1 and twelve[0].id == 12)
+  expect(length(rows_of(made(), "bird", true)) == 0)
+
+fn test_ended()
+  let r = made()
+  begin_round(r)
+  update_program(r, r.known[16], 70, 0, 0, 1)
+  end_round(r)
+  expect(length(r.known) == 1)
+
+# Windows gives the number of a program that has ended to a new one.
+fn test_same_number_again()
+  let r = made()
+  let same = false
+  if known_program(r, 8, 1)
+    same = true
+  let other = false
+  if known_program(r, 8, 2)
+    other = true
+  expect(same and not other)
+
+fn test_named()
+  expect(programs_named(made(), "cat.exe") == [8, 12])
+
+fn test_demo()
+  let r = Reader()
+  read_demo(r)
+  read_demo(r)
+  expect(r.load > 1.0 and r.load < 100.0)
+  expect(length(rows_of(r, "", true)) == 24)

@@ -1,0 +1,81 @@
+# Asks Linux about the running programs, and ends them.
+use programs
+
+library "libc.so.6"
+  fn page_size() -> int32 = "getpagesize"
+  fn send_signal(id: int32, signal: int32) -> int32 = "kill"
+
+fn number_after(source: text, name: text) -> int
+  for line in lines(source)
+    if starts_with(line, name)
+      return int(split(slice(line, length(name), length(line)))[0]) else 0
+  return 0
+
+# What follows the name in /proc/ID/stat. The name can have spaces and brackets in it.
+fn name_end(stat: text) -> int
+  let i = length(stat) - 1
+  while i > 0 and stat[i] != 41
+    i -= 1
+  return i
+
+fn read_linux(r: Reader) or mistake
+  let cores = 0
+  let used = 0
+  let all = 0
+  for line in lines(try read_file("/proc/stat"))
+    if starts_with(line, "cpu ")
+      let parts = split(line)
+      for i in 1..min(9, length(parts))
+        all += int(parts[i]) else 0
+      let still = int(parts[4]) else 0
+      let waits = int(parts[5]) else 0
+      used = all - still - waits
+    else if starts_with(line, "cpu")
+      cores += 1
+  r.cores = max(1, cores)
+  begin_round(r)
+  if r.total > 0 and all > r.total
+    r.load = clamp(100.0 * number(used - r.idle) / number(all - r.total), 0.0, 100.0)
+  r.idle = used
+  r.total = all
+  for name in try list_folder("/proc")
+    let id = int(name) else
+      continue
+    # It may have ended meanwhile.
+    let stat = read_file(f"/proc/{id}/stat") else
+      continue
+    let end = name_end(stat)
+    let parts = split(slice(stat, end + 1, length(stat)))
+    # Z is one that has ended already.
+    if length(parts) < 22
+      continue
+    if parts[0] == "Z"
+      continue
+    let born = int(parts[19]) else 0
+    let ticks = int(parts[11]) else 0
+    ticks += int(parts[12]) else 0
+    let pages = int(parts[21]) else 0
+    let threads = int(parts[17]) else 0
+    let io = read_file(f"/proc/{id}/io") else ""
+    let moved = number_after(io, "read_bytes:") + number_after(io, "write_bytes:")
+    if not known_program(r, id, born)
+      add_program(r, id, born, slice(stat, find(stat, "(") + 1, end), ticks * 100000, moved)
+    update_program(r, r.known[id], pages * page_size(), ticks * 100000, moved, threads)
+  end_round(r)
+  let memory = try read_file("/proc/meminfo")
+  r.memory_all = max(1, number_after(memory, "MemTotal:") * 1024)
+  r.memory = r.memory_all - number_after(memory, "MemAvailable:") * 1024
+
+fn end_linux(p: Program) -> text
+  let stat = read_file(f"/proc/{p.id}/stat") else
+    return ""
+  let parts = split(slice(stat, name_end(stat) + 1, length(stat)))
+  if length(parts) < 22
+    return ""
+  if parts[19] != text(p.born)
+    return ""
+  if p.id == 1
+    return f"Linux needs {p.name} and would stop without it."
+  if send_signal(p.id, 15) != 0
+    return f"Linux doesn't allow ending {p.name}."
+  return ""

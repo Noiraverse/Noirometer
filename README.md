@@ -2,21 +2,44 @@
 
 # Noirometer
 
-An open-source task manager, planned for Windows first and made with [Noira](https://github.com/Noiraverse/Noira) and [Noice](https://github.com/Noiraverse/Noice).
+An open-source task manager, for Windows first, made with [Noira](https://github.com/Noiraverse/Noira) and [Noice](https://github.com/Noiraverse/Noice).
 
-**Status:** there is no app yet. So far there is a small program that reads the list of running programs, and a script that measures other task managers, so that we know which numbers to beat.
+![Noirometer with a list of programs and three small charts](assets/pictures/noirometer.png)
 
-## What it will do
+The programs in this picture are made up. `noirometer --demo` shows the same list.
 
-The first version will show the running programs in a list that you can sort and search, with charts for the processor and the memory. It will end a program after asking. It should open quickly and use little of your PC itself.
+**Status:** early work. The app runs on Linux, and in Wine except for ending a program: Wine lacks a Windows function we use there. It hasn't been tried on real Windows yet, and there is no download.
 
-What you see and what asks the system will be two separate parts, so that Linux can follow later.
+## What it does
+
+- Lists the running programs with their processor use, memory, and reading and writing, once a second
+- Puts the processes of one program together, or shows every process
+- Sorts by any column, and searches by name or process number
+- Ends a program after asking. On Windows it refuses the ones that Windows can't run without
+- Draws the last minute of processor, memory, and reading and writing
+
+[docs/goals.md](docs/goals.md) has the numbers we want to reach, and the other task managers we compare with.
+
+## Build it
+
+You need Noira 0.3.1, Noice 0.0.249 and SDL3.
+
+1. Copy Noice's `libraries` folder into this one.
+2. Noice 0.0.249 needs two small changes for Noira 0.3: `patch -p0 < patches/noice-0.0.249.patch`
+3. `noira build main.na --window --out noirometer.exe`
+4. Put `SDL3.dll` beside it. On Linux that's `libSDL3.so.0`.
+
+`noira test tests.na` runs the tests.
 
 ## What is here
 
-| Folder | What is in it |
+| Folder or file | What is in it |
 |---|---|
-| [reader/](reader) | Reads the list of programs from Windows, in Noira and in Rust |
+| `main.na` | The window |
+| `programs.na` | The list: adding up, sorting out, searching |
+| `windows.na`, `linux.na` | What asks the system |
+| `demo.na` | The made-up programs |
+| [reader/](reader) | The first test: reading the list from Windows, in Noira and in Rust |
 | [race/](race) | Measures task managers side by side on Windows |
 | [docs/first-numbers.md](docs/first-numbers.md) | How it's measured, and the results so far |
 

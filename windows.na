@@ -1,0 +1,115 @@
+# Asks Windows about the running programs, and ends them.
+use programs
+
+library "ntdll.dll"
+  fn nt_query(what: int32, into: bytes, size: int32, needed: bytes) -> int32 = "NtQuerySystemInformation"
+  fn address_of(to: bytes, from: bytes, size: int) -> int = "memmove"
+
+library "kernel32.dll"
+  fn memory_status(into: bytes) -> int32 = "GlobalMemoryStatusEx"
+  fn count_cores(group: int32) -> int32 = "GetActiveProcessorCount"
+  fn open_process(rights: int32, keep: int32, id: int32) -> int = "OpenProcess"
+  fn process_times(process: int, born: bytes, ended: bytes, inside: bytes, outside: bytes) -> int32 = "GetProcessTimes"
+  fn is_critical(process: int, answer: bytes) -> int32 = "IsProcessCritical"
+  fn terminate(process: int, code: int32) -> int32 = "TerminateProcess"
+  fn close_handle(process: int) -> int32 = "CloseHandle"
+  fn last_error() -> int32 = "GetLastError"
+
+fn int64_at(block: bytes, at: int) -> int
+  return bit_or(shift_left(get_int32(block, at + 4), 32), bit_and(get_int32(block, at), 4294967295))
+
+fn push_letter(out: [int], c: int)
+  if c < 128
+    push(out, c)
+  else if c < 2048
+    push(out, 192 + shift_right(c, 6), 128 + bit_and(c, 63))
+  else if c < 65536
+    push(out, 224 + shift_right(c, 12), 128 + bit_and(shift_right(c, 6), 63), 128 + bit_and(c, 63))
+  else
+    push(out, 240 + shift_right(c, 18), 128 + bit_and(shift_right(c, 12), 63))
+    push(out, 128 + bit_and(shift_right(c, 6), 63), 128 + bit_and(c, 63))
+
+# Windows writes names with two bytes for each letter, and four for rare ones.
+fn name_at(block: bytes, at: int, size: int, letters: [int]) -> text
+  clear(letters)
+  let i = at
+  while i < at + size
+    let c = get_byte(block, i) + get_byte(block, i + 1) * 256
+    i += 2
+    if c >= 55296 and c < 56320 and i < at + size
+      let low = get_byte(block, i) + get_byte(block, i + 1) * 256
+      if low >= 56320 and low < 57344
+        c = 65536 + (c - 55296) * 1024 + low - 56320
+        i += 2
+    push_letter(letters, c)
+  return from_bytes(letters)
+
+# Asks for the list of all programs, and makes more room when it doesn't fit.
+fn ask_windows(room: Reader) or mistake
+  if length(room.block) == 0
+    room.block = bytes(524288)
+    room.base = address_of(room.block, room.block, 0)
+  let needed = bytes(8)
+  while true
+    let result = nt_query(5, room.block, length(room.block), needed)
+    if result == 0
+      return
+    if result != -1073741820
+      fail f"Windows gave no list of programs ({result})."
+    room.block = bytes(get_int32(needed, 0) + 131072)
+    room.base = address_of(room.block, room.block, 0)
+
+fn read_windows(r: Reader) or mistake
+  if r.round == 0
+    r.cores = max(1, count_cores(65535))
+  try ask_windows(r)
+  begin_round(r)
+  let at = 0
+  while true
+    let id = int64_at(r.block, at + 80)
+    let time = int64_at(r.block, at + 40) + int64_at(r.block, at + 48)
+    if id == 0
+      # What nobody used. The rest is the load of the whole PC.
+      if r.idle > 0 and r.passed > 0
+        r.load = clamp(100.0 - number(time - r.idle) * 10.0 / number(r.passed) / number(r.cores), 0.0, 100.0)
+      r.idle = time
+    else
+      let born = int64_at(r.block, at + 32)
+      let moved = int64_at(r.block, at + 232) + int64_at(r.block, at + 240)
+      if not known_program(r, id, born)
+        let size = get_byte(r.block, at + 56) + get_byte(r.block, at + 57) * 256
+        add_program(r, id, born, name_at(r.block, int64_at(r.block, at + 64) - r.base, size, r.letters), time, moved)
+      let p = r.known[id]
+      update_program(r, p, int64_at(r.block, at + 8), time, moved, get_int32(r.block, at + 4))
+    let next = get_int32(r.block, at)
+    if next == 0
+      break
+    at += next
+  end_round(r)
+  let status = bytes(64)
+  put_int32(status, 0, 64)
+  if memory_status(status) != 0
+    r.memory_all = int64_at(status, 8)
+    r.memory = r.memory_all - int64_at(status, 16)
+
+# Ends one program. Gives back why it couldn't, or "".
+fn end_windows(p: Program) -> text
+  # To end it (1), and to ask for its start and whether Windows needs it (4096).
+  let process = open_process(4097, 0, p.id)
+  if process == 0
+    if last_error() == 5
+      return f"Windows doesn't allow ending {p.name}. Noirometer would have to run as administrator."
+    return ""
+  let why = ""
+  let born = bytes(8)
+  let answer = bytes(4)
+  let more = bytes(8)
+  if process_times(process, born, more, more, more) == 0 or int64_at(born, 0) != p.born
+    # Its number belongs to another program by now.
+    why = ""
+  else if is_critical(process, answer) == 0 or get_int32(answer, 0) != 0
+    why = f"Windows needs {p.name} and would stop without it."
+  else if terminate(process, 1) == 0
+    why = f"Windows couldn't end {p.name}."
+  close_handle(process)
+  return why

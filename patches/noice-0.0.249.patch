@@ -1,0 +1,23 @@
+--- libraries/noice/folders.na
++++ libraries/noice/folders.na
+@@ -349,7 +349,7 @@
+   if exists(path)
+     files.said = "This name is taken"
+     return
+-  if not create_folder(path)
++  create_folder(path) else
+     files.said = "The folder can't be made here"
+     return
+   files.makes = false
+--- libraries/noice/noice.na
++++ libraries/noice/noice.na
+@@ -3563,7 +3563,8 @@
+     return
+   window.shaders = copy(folder)
+   if not exists(folder)
+-    create_folder(folder)
++    create_folder(folder) else
++      return
+ 
+ # `source` is HLSL with a function `ps`, which gives the color of a dot. With a function `vs` too, it draws a mesh, and
+ # without one the whole window. shader.hlsl has what both can use.

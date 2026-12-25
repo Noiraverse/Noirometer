@@ -1,0 +1,82 @@
+# What the app knows about the running programs, the same on every system. Asking the system is in windows.na and linux.na.
+
+# `time` and `moved` count from the start of the program, `load` and `speed` are those of the last round.
+record Program id=0 name="" born=0 memory=0 time=0 moved=0 threads=0 load=0.0 speed=0 round=0
+
+# `time` is in units of 100 nanoseconds, and `at` in microseconds. `block` is where Windows
+# writes its answer, and `base` the address of that.
+record Reader known:{int: Program} round=0 at=0 passed=0 cores=1 idle=0 total=0 load=0.0 memory=0 memory_all=1 speed=0 threads=0 block:bytes base=0 letters:[int]
+
+# Rows of the list. With `together`, all programs with the same name are one.
+record Row name="" load=0.0 memory=0 speed=0 count=0 id=0
+
+fn begin_round(r: Reader)
+  let now = clock()
+  r.passed = now - r.at
+  r.at = now
+  r.round += 1
+  r.threads = 0
+  r.speed = 0
+
+# The program with this number, when it is still the same one as in the last round.
+fn known_program(r: Reader, id: int, born: int) -> Program?
+  let p = get(r.known, id, none)
+  if p
+    if p.born == born
+      return p
+  return none
+
+fn add_program(r: Reader, id: int, born: int, name: text, time: int, moved: int)
+  r.known[id] = Program(id=id, born=born, name=name, time=time, moved=moved)
+
+fn update_program(r: Reader, p: Program, memory: int, time: int, moved: int, threads: int)
+  p.memory = memory
+  p.threads = threads
+  p.load = 0.0
+  p.speed = 0
+  if r.passed > 0
+    p.load = number(max(0, time - p.time)) * 10.0 / number(r.passed) / number(r.cores)
+    p.speed = max(0, moved - p.moved) * 1000000 // r.passed
+  p.time = time
+  p.moved = moved
+  p.round = r.round
+  r.threads += threads
+  r.speed += p.speed
+
+# Forgets the programs that have ended.
+fn end_round(r: Reader)
+  let gone: [int] = []
+  for id, p in r.known
+    if p.round != r.round
+      push(gone, id)
+  for id in gone
+    remove(r.known, id)
+
+fn rows_of(r: Reader, search: text, together: bool) -> [Row]
+  let out: [Row] = []
+  let places: {text: int} = {}
+  let what = lower(trim(search))
+  for id, p in r.known
+    if what != "" and not contains(lower(p.name), what) and text(id) != what
+      continue
+    let at = -1
+    if together
+      at = get(places, p.name, -1)
+    if at < 0
+      at = length(out)
+      places[p.name] = at
+      push(out, Row(name=p.name, id=id))
+    let row = out[at]
+    row.load += p.load
+    row.memory += p.memory
+    row.speed += p.speed
+    row.count += 1
+  return out
+
+# The numbers of all programs with this name, for ending them.
+fn programs_named(r: Reader, name: text) -> [int]
+  let out: [int] = []
+  for id, p in r.known
+    if p.name == name
+      push(out, id)
+  return out
