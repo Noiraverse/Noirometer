@@ -39,6 +39,19 @@ public static class Race {
   struct R { public int L, T, Rr, B; }
   struct H { public int size, w, h; public short planes, bits; public int comp, image, xp, yp, used, imp; }
 
+  [DllImport("kernel32.dll")] static extern IntPtr GetCurrentThread();
+  [DllImport("kernel32.dll")] static extern bool QueryThreadCycleTime(IntPtr t, out ulong cycles);
+  // How many cycles a second has, from a thread that works for 0.2 seconds. The median of 5, in case something interrupts one.
+  public static double CyclesPerSecond() {
+    double[] all = new double[5];
+    for (int i = 0; i < 5; i++) {
+      ulong a, b; Stopwatch w = Stopwatch.StartNew(); QueryThreadCycleTime(GetCurrentThread(), out a);
+      while (w.ElapsedMilliseconds < 200) { }
+      QueryThreadCycleTime(GetCurrentThread(), out b); all[i] = (b - a) / w.Elapsed.TotalSeconds;
+    }
+    Array.Sort(all); return all[2];
+  }
+
   // All programs, from one question to Windows. This also works for programs that run as administrator.
   public static List<One> Programs() {
     int n = 4 << 20, need; IntPtr p = Marshal.AllocHGlobal(n);
@@ -49,7 +62,8 @@ public static class Race {
       while (true) {
         IntPtr q = new IntPtr(p.ToInt64() + at); One o = new One();
         o.Id = (int)Marshal.ReadInt64(q, 80); o.Memory = Marshal.ReadInt64(q, 8);
-        o.Time = Marshal.ReadInt64(q, 40) + Marshal.ReadInt64(q, 48);
+        // The cycles of the processor. The times beside them come in ticks of about 16 ms, and can miss a light program.
+        o.Time = Marshal.ReadInt64(q, 24);
         int len = (ushort)Marshal.ReadInt16(q, 56); IntPtr name = Marshal.ReadIntPtr(q, 64);
         o.Name = len == 0 ? "" : Marshal.PtrToStringUni(name, len / 2); all.Add(o);
         int next = Marshal.ReadInt32(q, 0); if (next == 0) return all; at += next;
@@ -125,6 +139,7 @@ function New-Rival($name, $file, $words, $names, $note) {
   [pscustomobject]@{ Name = $name; File = $file; Words = $words; Names = $names; Note = $note }
 }
 $rivals = @(
+  (New-Rival "Noirometer" "$here\rivals\noirometer\noirometer.exe" "" @("noirometer.exe") "built from this repository"),
   (New-Rival "Windows Task Manager" "$env:SystemRoot\System32\taskmgr.exe" "" @("Taskmgr.exe") "comes with Windows"),
   (New-Rival "System Informer" "$here\rivals\systeminformer\SystemInformer.exe" "-settings `"$here\rivals\si-settings.json`"" @("SystemInformer.exe") "from its portable ZIP, without its first question, online checks and update check"),
   (New-Rival "WinRust Task Manager" "$here\rivals\winrust\rtaskmgr-win32.exe" "" @("rtaskmgr-win32.exe") "built by us from its source, not installed"),
@@ -192,7 +207,7 @@ function Measure-Work($r, $seconds, $label) {
       $b = Get-Use $r $o.Before; $s = $clock.Elapsed.TotalSeconds
       Add-Row $r.Name "memory $label" ($a.Memory / 1MB) "MB" $front
       Add-Row $r.Name "memory at the end $label" ($b.Memory / 1MB) "MB" $front
-      Add-Row $r.Name "processor $label" (($b.Time - $a.Time) / 1e7 / $s * 100) "% of one core" $front
+      Add-Row $r.Name "processor $label" (($b.Time - $a.Time) / $cycles / $s * 100) "% of one core" $front
     } finally { Close-Rival $r $o.Window $o.Before }
     if ($front -ge 99) { return }
   }
@@ -215,6 +230,7 @@ $me = New-Object Security.Principal.WindowsPrincipal ([Security.Principal.Window
 if (-not $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
   throw "Start this as administrator. The Task Manager of Windows runs as one, and nobody else may close it." }
 [void][Race]::SetProcessDPIAware()
+$cycles = [Race]::CyclesPerSecond()
 New-Item -ItemType Directory -Force $Out | Out-Null
 if (Test-Path "$here\rivals\systeminformer") {
   # At its first start it asks whether it may check files online, and takes a closed window for a yes. So that's off here.

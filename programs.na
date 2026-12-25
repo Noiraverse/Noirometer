@@ -3,9 +3,10 @@
 # `time` and `moved` count from the start of the program, `load` and `speed` are those of the last round.
 record Program id=0 name="" born=0 memory=0 time=0 moved=0 threads=0 load=0.0 speed=0 round=0
 
-# `time` is in units of 100 nanoseconds, and `at` in microseconds. `block` is where Windows
+# `at` is in microseconds. `unit` is how much of `time` a microsecond has: 10 when the system counts in steps of
+# 100 nanoseconds, and more when it counts the cycles of the processor. `block` is where Windows
 # writes its answer, and `base` the address of that.
-record Reader known:{int: Program} round=0 at=0 passed=0 cores=1 idle=0 total=0 load=0.0 memory=0 memory_all=1 speed=0 threads=0 block:bytes base=0 letters:[int]
+record Reader known:{int: Program} round=0 at=0 passed=0 cores=1 idle=0 total=0 load=0.0 memory=0 memory_all=1 speed=0 threads=0 block:bytes base=0 letters:[int] unit=10.0
 
 # Rows of the list. With `together`, all programs with the same name are one.
 record Row name="" load=0.0 memory=0 speed=0 count=0 id=0
@@ -35,7 +36,7 @@ fn update_program(r: Reader, p: Program, memory: int, time: int, moved: int, thr
   p.load = 0.0
   p.speed = 0
   if r.passed > 0
-    p.load = number(max(0, time - p.time)) * 10.0 / number(r.passed) / number(r.cores)
+    p.load = min(100.0, number(max(0, time - p.time)) * 100.0 / r.unit / number(r.passed) / number(r.cores))
     p.speed = max(0, moved - p.moved) * 1000000 // r.passed
   p.time = time
   p.moved = moved

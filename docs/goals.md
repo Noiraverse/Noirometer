@@ -2,20 +2,22 @@
 
 These are the numbers Noirometer should reach on an ordinary Windows PC with about 300 processes.
 
-| What | Goal | Version 0.0.4 |
+| What | Goal | Measured |
 |---|---|---|
-| From the start to a full list | under 200 ms | Not measured. The window is there after 110 to 144 ms (5 starts) |
-| Its own memory, private working set | under 20 MB | 17.4 MB |
-| Its own processor use, window open, one refresh a second | under 0.5% of one core | 0.62% (one run of 25 seconds) |
+| From the start to a full list | under 200 ms | Not measured. The window is there after 110 to 144 ms (version 0.0.4, 5 starts) |
+| Its own memory, private working set | under 20 MB | 17.4 MB (version 0.0.6) |
+| Its own processor use, window open, one refresh a second | under 0.5% of one core | 0.35 to 0.37% (version 0.0.6, 5 runs of 30 seconds with `--measure`) |
 | Files to download | under 6 MB together | 2.2 MB, and SDL3 comes on top |
 
 The PC had Windows 11, 20 cores and 313 processes. Its screen was locked during the measuring, so these numbers can change when the window is really shown. They are a first look, not a comparison with anything.
 
-On Linux, in a small cloud machine with about 90 processes, the same version uses 15 MB (Pss) and 0.4% of one core. That was one run of 10 seconds on a virtual screen.
+Two thirds of the processor use is Windows putting the list together, which every task manager that asks for it has to pay. Drawing takes most of the rest.
+
+On Linux, in a small cloud machine with about 90 processes, version 0.0.4 uses 15 MB (Pss) and 0.4% of one core. That was one run of 10 seconds on a virtual screen.
 
 ## Other task managers
 
-We haven't raced any of them yet. The script in [race/](../race) will do that for the first three and for the one Windows has.
+We haven't raced any of them yet. The script in [race/](../race) will do that for the first three and for the Task Manager of Windows.
 
 | Project | What it does well | Where Noirometer can win |
 |---|---|---|

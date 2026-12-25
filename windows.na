@@ -15,6 +15,8 @@ library "kernel32.dll"
   fn close_handle(process: int) -> int32 = "CloseHandle"
   fn path_of(process: int, flags: int32, into: bytes, size: bytes) -> int32 = "QueryFullProcessImageNameW"
   fn time_now(into: bytes) = "GetSystemTimeAsFileTime"
+  fn this_thread() -> int = "GetCurrentThread"
+  fn thread_cycles(thread: int, into: bytes) -> int32 = "QueryThreadCycleTime"
   fn last_error() -> int32 = "GetLastError"
 
 library "shell32.dll"
@@ -64,14 +66,31 @@ fn ask_windows(room: Reader) or mistake
     room.block = bytes(get_int32(needed, 0) + 131072)
     room.base = address_of(room.block, room.block, 0)
 
+# How fast the processor's own counter goes, or 0 when Windows doesn't give it. This takes a millisecond.
+fn cycles_in_a_microsecond() -> number
+  let room = bytes(8)
+  if thread_cycles(this_thread(), room) == 0
+    return 0.0
+  let from = int64_at(room, 0)
+  let start = clock()
+  let passed = 0
+  while passed < 1000
+    passed = clock() - start
+  thread_cycles(this_thread(), room)
+  return number(int64_at(room, 0) - from) / number(passed)
+
 fn read_windows(r: Reader) or mistake
   if r.round == 0
     r.cores = max(1, count_cores(65535))
+    let cycles = cycles_in_a_microsecond()
+    if cycles > 0.0
+      r.unit = cycles
   try ask_windows(r)
   begin_round(r)
   let at = 0
   while true
     let id = int64_at(r.block, at + 80)
+    # Counted in ticks of about 16 ms, so a program that works for a moment each second can seem to do nothing.
     let time = int64_at(r.block, at + 40) + int64_at(r.block, at + 48)
     if id == 0
       # What nobody used. The rest is the load of the whole PC.
@@ -79,6 +98,8 @@ fn read_windows(r: Reader) or mistake
         r.load = clamp(100.0 - number(time - r.idle) * 10.0 / number(r.passed) / number(r.cores), 0.0, 100.0)
       r.idle = time
     else
+      if r.unit != 10.0
+        time = int64_at(r.block, at + 24)
       let born = int64_at(r.block, at + 32)
       let moved = int64_at(r.block, at + 232) + int64_at(r.block, at + 240)
       if not known_program(r, id, born)
