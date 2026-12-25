@@ -18,6 +18,7 @@ Everything in these pictures is made up. `noirometer --demo` shows the same.
 - Puts the processes of one program together, or shows every process
 - Sorts by any column, and searches for several names or process numbers at once, such as `chat, music`
 - Says where the chosen program is and how long it has been running
+- With a double click, shows who started it and with which command
 - With a right click, opens its folder or copies its name or path
 - Keeps the order, the view and the place of the window for the next time
 - Ends a program after asking. On Windows it refuses the ones that Windows can't run without

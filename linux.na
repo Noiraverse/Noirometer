@@ -143,3 +143,19 @@ fn read_linux_pc(pc: Pc) or mistake
 
 fn length_before(pc: Pc, name: text) -> int
   return int(slice(name, 3, length(name))) else length(pc.busy)
+
+fn linux_command(p: Program) -> text
+  let source = read_file(f"/proc/{p.id}/cmdline") else ""
+  return trim(replace(source, from_bytes([0]), " "))
+
+fn linux_user(p: Program) -> text
+  let status = read_file(f"/proc/{p.id}/status") else ""
+  let id = number_after(status, "Uid:")
+  if status == ""
+    return ""
+  let users = read_file("/etc/passwd") else ""
+  for line in lines(users)
+    let parts = split(line, ":")
+    if length(parts) > 2 and parts[2] == text(id)
+      return parts[0]
+  return text(id)

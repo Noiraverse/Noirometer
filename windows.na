@@ -4,6 +4,7 @@ use pc
 
 library "ntdll.dll"
   fn nt_query(what: int32, into: bytes, size: int32, needed: bytes) -> int32 = "NtQuerySystemInformation"
+  fn ask_process(process: int, what: int32, into: bytes, size: int32, needed: bytes) -> int32 = "NtQueryInformationProcess"
   fn copy_from(to: bytes, from: int, size: int) -> int = "memmove"
   fn address_of(to: bytes, from: bytes, size: int) -> int = "memmove"
 
@@ -20,6 +21,11 @@ library "kernel32.dll"
   fn this_thread() -> int = "GetCurrentThread"
   fn thread_cycles(thread: int, into: bytes) -> int32 = "QueryThreadCycleTime"
   fn last_error() -> int32 = "GetLastError"
+
+library "advapi32.dll"
+  fn open_token(process: int, rights: int32, into: bytes) -> int32 = "OpenProcessToken"
+  fn token_information(token: int, what: int32, into: bytes, size: int32, needed: bytes) -> int32 = "GetTokenInformation"
+  fn account_name(system: int, who: int, name: bytes, size: bytes, domain: bytes, domain_size: bytes, kind: bytes) -> int32 = "LookupAccountSidW"
 
 library "iphlpapi.dll"
   fn network_table(place: bytes) -> int32 = "GetIfTable2"
@@ -154,16 +160,13 @@ fn end_windows(p: Program) -> text
 
 # The program's file as Windows writes it, two bytes for each letter, or nothing. Its length in letters is at the end.
 fn file_letters(p: Program) -> bytes
-  let process = open_process(4096, 0, p.id)
+  let process = open_same(p)
   if process == 0
     return bytes(0)
   let out = bytes(65540)
   let size = bytes(4)
-  let born = bytes(8)
-  let more = bytes(8)
   put_int32(size, 0, 32767)
-  let good = process_times(process, born, more, more, more) != 0
-  good = good and int64_at(born, 0) == p.born and path_of(process, 0, out, size) != 0
+  let good = path_of(process, 0, out, size) != 0
   close_handle(process)
   if not good
     return bytes(0)
@@ -271,3 +274,57 @@ fn find_cards(pc: Pc)
     let handle = bytes(4)
     put_int32(handle, 0, get_int32(list, i * 20))
     close_card(handle)
+
+# How the program was started, as the one who started it wrote it. "" when Windows doesn't say.
+fn windows_command(p: Program) -> text
+  let process = open_same(p)
+  if process == 0
+    return ""
+  let room = bytes(66000)
+  let needed = bytes(8)
+  let good = ask_process(process, 60, room, length(room), needed) == 0
+  close_handle(process)
+  if not good
+    return ""
+  let size = get_byte(room, 0) + get_byte(room, 1) * 256
+  let at = int64_at(room, 8) - address_of(room, room, 0)
+  if size == 0 or at < 16 or at + size > length(room)
+    return ""
+  return name_at(room, at, size, [])
+
+fn windows_user(p: Program) -> text
+  let process = open_same(p)
+  if process == 0
+    return ""
+  let place = bytes(8)
+  let good = open_token(process, 8, place) != 0
+  close_handle(process)
+  if not good
+    return ""
+  let token = int64_at(place, 0)
+  let who = bytes(256)
+  good = token_information(token, 1, who, 256, place) != 0
+  close_handle(token)
+  if not good
+    return ""
+  let name = bytes(1024)
+  let domain = bytes(1024)
+  let size = bytes(4)
+  let domain_size = bytes(4)
+  put_int32(size, 0, 512)
+  put_int32(domain_size, 0, 512)
+  if account_name(0, int64_at(who, 0), name, size, domain, domain_size, bytes(4)) == 0
+    return ""
+  return name_at(name, 0, get_int32(size, 0) * 2, [])
+
+# The process, only for asking, when its number still belongs to this program, or 0.
+fn open_same(p: Program) -> int
+  let process = open_process(4096, 0, p.id)
+  if process == 0
+    return 0
+  let born = bytes(8)
+  let more = bytes(8)
+  if process_times(process, born, more, more, more) != 0 and int64_at(born, 0) == p.born
+    return process
+  close_handle(process)
+  return 0

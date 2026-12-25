@@ -13,7 +13,7 @@ const hot = 15226432
 const cool = 7253199
 const calm = 10339502
 
-record App search="" view=0 loads:[number] memories:[number] speeds:[number] rows:[Row] cells:[[text]] doomed:[int] name="" said="" find=false demo=false about=0 path="" seen=-1 sorted=2
+record App search="" view=0 loads:[number] memories:[number] speeds:[number] rows:[Row] cells:[[text]] doomed:[int] name="" said="" find=false demo=false about=0 path="" seen=-1 sorted=2 title="" facts=""
 
 fn read_system(app: App, r: Reader) or mistake
   if app.demo
@@ -218,13 +218,15 @@ fn page(ui: noice.Ui, app: App, r: Reader, pc: Pc, table: noice.Table)
   let last = "Running"
   if app.view == 1
     last = "Number"
-  noice.table(ui, table, ["Program", "Processor", "Memory", "Read and written", last], app.cells)
+  let opened = noice.table(ui, table, ["Program", "Processor", "Memory", "Read and written", last], app.cells)
   # The first click on a number puts the largest first, because that's what people look for here.
   if table.sorts and table.sort != app.sorted
     table.down = table.sort > 0
     ui.soon = 1
   app.sorted = table.sort
-  let does = noice.context(ui, ["End program", "Open its folder", "Copy its name", "Copy its path"])
+  let does = noice.context(ui, ["End program", "Details", "Open its folder", "Copy its name", "Copy its path"])
+  if opened
+    does = 1
   # A right click chooses its row first.
   chosen = table.chosen
   some = chosen >= 0 and chosen < length(app.rows)
@@ -255,15 +257,26 @@ fn page(ui: noice.Ui, app: App, r: Reader, pc: Pc, table: noice.Table)
   noice.end_row(ui)
   if length(app.doomed) > 0
     ask_to_end(ui, app, r)
+  else if app.title != ""
+    let answer = noice.ask(ui, app.title, app.facts, ["Close", "Copy"])
+    if answer == 1
+      noice.copy_text(app.title + "\n" + app.facts)
+    if answer >= 0
+      app.title = ""
 
 fn do_with(app: App, r: Reader, row: Row, what: int)
   let p = get(r.known, row.id, none)
   if p
     app.said = ""
     if what == 1
+      app.title = p.name
+      app.facts = facts_of(app, p)
+      if app.view == 0 and row.count > 1
+        app.facts = f"One of {row.count} processes. The page Processes has them all.\n" + app.facts
+    else if what == 2
       if app.demo or not open_folder_of(p)
         app.said = f"The folder of {p.name} can't be opened."
-    else if what == 2
+    else if what == 3
       noice.copy_text(p.name)
     else
       let path = path_of_program(app, p)
@@ -271,6 +284,31 @@ fn do_with(app: App, r: Reader, row: Row, what: int)
         app.said = f"The system doesn't say where {p.name} is."
       else
         noice.copy_text(path)
+
+# What the system says about one program, a line for each. What it doesn't say is left out.
+fn facts_of(app: App, p: Program) -> text
+  let path = path_of_program(app, p)
+  let user = "somebody"
+  let command = f"\"{path}\" --open"
+  if not app.demo and platform() == "windows"
+    user = windows_user(p)
+    command = windows_command(p)
+  else if not app.demo
+    user = linux_user(p)
+    command = linux_command(p)
+  let out = f"Number {p.id}, {p.threads} threads, {noice.format_size(p.memory)}\nRunning for {time_text(age_of(app, p))}"
+  if user != ""
+    out += f"\nStarted by {user}"
+  if path != ""
+    out += f"\nFile: {path}"
+  if length(command) > 600
+    let end = 600
+    while end > 0 and command[end] >= 128 and command[end] < 192
+      end -= 1
+    command = slice(command, 0, end) + "..."
+  if command != ""
+    out += f"\nCommand: {command}"
+  return out
 
 # Where the chosen program is and how long it has been running. The path is only asked for once.
 fn details(ui: noice.Ui, app: App, r: Reader, row: Row) -> text
