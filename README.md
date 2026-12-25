@@ -10,7 +10,7 @@ An open-source task manager, for Windows first, made with [Noira](https://github
 
 Everything in these pictures is made up. `noirometer --demo` shows the same.
 
-**Status:** early work. The window is for Windows 10 and 11. On Linux there is a version for the terminal. The full race against other task managers isn't finished yet, and there is no download.
+**Status:** early work. The window is for Windows 10 and 11. On Linux there is a version for the terminal. There is no download yet. [docs/goals.md](docs/goals.md) has a first comparison with other task managers.
 
 ## What it does
 
@@ -26,7 +26,7 @@ Everything in these pictures is made up. `noirometer --demo` shows the same.
 - Draws the last minute of processor, memory, and reading and writing
 - Has a page with charts for each core, the network and the graphics card
 
-There is also a small version for the terminal, with the list, sorting, search, ending a program and the charts. It works on Linux and hasn't been tried on Windows yet.
+There is also a small version for the terminal, with the list, sorting, search, ending a program and the charts. It works on Linux and Windows.
 
 [docs/goals.md](docs/goals.md) has the numbers we want to reach, and the other task managers we compare with.
 

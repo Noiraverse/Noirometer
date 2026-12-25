@@ -2,6 +2,7 @@ use programs
 use demo
 use pc
 use program_icons
+use terminal
 
 fn made() -> Reader
   let r = Reader(cores=4)
@@ -149,3 +150,7 @@ fn test_old_icon()
   let out = straight_dots(colors, mask)
   expect(get_byte(out, 2) == 200 and get_byte(out, 3) == 255)
   expect(get_byte(out, 7) == 0)
+
+fn test_simple_bars()
+  expect(bar(1, true) == "_" and bar(4, true) == "▄" and bar(8, true) == "█")
+  expect(bar(1, false) == "▁" and bar(8, false) == "█" and bar(0, true) == " ")

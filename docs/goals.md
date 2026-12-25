@@ -4,20 +4,29 @@ These are the numbers Noirometer should reach on an ordinary Windows PC with abo
 
 | What | Goal | Measured |
 |---|---|---|
-| From the start to a full list | under 200 ms | Not measured. The window is there after 110 to 144 ms (version 0.0.4, 5 starts) |
-| Its own memory, private working set | under 20 MB | 17.4 MB (version 0.0.6) |
-| Its own processor use, window open, one refresh a second | under 0.5% of one core | 0.35 to 0.37% (version 0.0.6, 5 runs of 30 seconds with `--measure`) |
+| From the start to a full list | under 200 ms | Not measured. The window is there after 41 ms (version 0.0.15, middle of 8 starts) |
+| Its own memory, private working set | under 20 MB | 10 to 15 MB, depending on the size of the window (version 0.0.15) |
+| Its own processor use, window open, one refresh a second | under 0.5% of one core | 0.42% (version 0.0.15, middle of 5 runs of 30 seconds with `--measure`) |
 | Files to download | under 6 MB together | 2.5 MB, one file (version 0.0.14) |
 
-The first three were measured with an older Noice, before version 0.0.14. The PC had Windows 11, 20 cores and 313 processes. Its screen was locked during the measuring, so these numbers can change when the window is really shown. They are a first look, not a comparison with anything.
+The PC had Windows 11, an AMD Ryzen 7 5700X3D and about 225 processes. The window was on a hidden desktop during the measuring, so these numbers can change when it is really shown.
 
-Two thirds of the processor use is Windows putting the list together, which every task manager that asks for it has to pay. Drawing takes most of the rest.
+About 40% of the processor use is Windows putting the list together, which every task manager that asks for it has to pay. Asking for the cores, the network and the graphics card takes about 27%, and drawing and waiting about 20%.
 
 On Linux, in a small cloud machine with about 90 processes, version 0.0.4 uses 15 MB (Pss) and 0.4% of one core. That was one run of 10 seconds on a virtual screen.
 
 ## Other task managers
 
-We haven't raced any of them yet. The script in [race/](../race) will do that for the first three and for the Task Manager of Windows.
+The script in [race/](../race) ran with `-Locked`, on the same PC and a hidden desktop. It can't see there when a list is readable, so this says when the window opens. A full race on an open screen, with the Task Manager of Windows, is still missing.
+
+| | Window opens | Private memory | Processor, of one core | Memory with 500 more programs | Processor with 500 more |
+|---|---|---|---|---|---|
+| Noirometer 0.0.15 | 41 ms | 14.6 MB | 0.39% | 15.7 MB | 0.43% |
+| Noirometer 0.0.15 in the terminal | 49 ms | 5.3 MB | 0.52% | 6.3 MB | 0.59% |
+| btop4win | 48 ms | 11.9 MB | 2.70% | 13.3 MB | 3.81% |
+| System Informer | 203 ms | 47.2 MB | 0.96% | 127.2 MB | 1.55% |
+
+These are middle values of 8 starts, and of 2 runs for memory and processor. With 500 more programs there was only one run. The two in the terminal include Windows' console, whose window opens before the list is in it. System Informer shows much more about each program. WinRust's Task Manager didn't start on this Windows (error 0xC0000139), so it's missing. The icons came after this version. They added about 1.3 MB.
 
 | Project | What it does well | Where Noirometer can win |
 |---|---|---|

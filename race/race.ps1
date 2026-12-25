@@ -147,12 +147,15 @@ $rivals = @(
   (New-Rival "Windows Task Manager" "$env:SystemRoot\System32\taskmgr.exe" "" @("Taskmgr.exe") "comes with Windows"),
   (New-Rival "System Informer" "$here\rivals\systeminformer\SystemInformer.exe" "-settings `"$here\rivals\si-settings.json`"" @("SystemInformer.exe") "from its portable ZIP, without its first question, online checks and update check"),
   (New-Rival "WinRust Task Manager" "$here\rivals\winrust\rtaskmgr-win32.exe" "" @("rtaskmgr-win32.exe") "built by us from its source, not installed"),
-  (New-Rival "btop4win" "$env:SystemRoot\System32\conhost.exe" "`"$here\rivals\btop4win\btop4win.exe`"" @("btop4win.exe", "conhost.exe") "in the plain console of Windows, whose memory and work are counted too")
+  (New-Rival "btop4win" "$env:SystemRoot\System32\conhost.exe" "`"$here\rivals\btop4win\btop4win.exe`"" @("btop4win.exe", "conhost.exe") "in the plain console of Windows, whose memory and work are counted too"),
+  (New-Rival "Terminal version of Noirometer" "$env:SystemRoot\System32\conhost.exe" "`"$here\rivals\noirometer-terminal\noirometer-terminal.exe`"" @("noirometer-terminal.exe", "conhost.exe") "in the plain console of Windows, whose memory and work are counted too")
 )
+# These two run in the console, so their own file isn't the one that is started.
+$inConsole = @{ "btop4win" = "$here\rivals\btop4win\btop4win.exe"; "Terminal version of Noirometer" = "$here\rivals\noirometer-terminal\noirometer-terminal.exe" }
 if ($Locked) { $rivals = @($rivals | Where-Object { $_.Name -notlike "Windows*" }) }
 if ($Only) { $rivals = @($rivals | Where-Object { $_.Name -like "*$Only*" }) }
 $rivals = @($rivals | Where-Object {
-  $needed = if ($_.Name -eq "btop4win") { "$here\rivals\btop4win\btop4win.exe" } else { $_.File }
+  $needed = if ($inConsole[$_.Name]) { $inConsole[$_.Name] } else { $_.File }
   $there = Test-Path $needed; if (-not $there) { Write-Host "left out, because it isn't there: $($_.Name)" }; $there })
 
 function Open-Rival($r) {
@@ -240,7 +243,7 @@ $cycles = [Race]::CyclesPerSecond()
 New-Item -ItemType Directory -Force $Out | Out-Null
 if (Test-Path "$here\rivals\systeminformer") {
   # At its first start it asks whether it may check files online, and takes a closed window for a yes. So that's off here.
-  Set-Content -Encoding ASCII "$here\rivals\si-settings.json" '{"OnlineChecks.PartnerPromptShown": "1", "OnlineChecks.EnableScanning": "0", "UpdateChecker.PromptStart": "0"}'
+  Set-Content -Encoding ASCII "$here\rivals\si-settings.json" '{"OnlineChecks.PartnerPromptShown": "1", "OnlineChecks.EnableScanning": "0", "KsiEnable": "0", "UpdateChecker.PromptStart": "0"}'
 }
 if (Test-Path "$here\rivals\btop4win") { Set-Content -Encoding ASCII "$here\rivals\btop4win\btop.conf" "update_ms = 1000" }
 
@@ -256,7 +259,7 @@ try {
     Tee-Object (Join-Path $Out "machine.txt")
 
   foreach ($r in $rivals) { Try-Rival $r {
-    $folder = if ($r.Name -like "Windows*") { $r.File } elseif ($r.Name -eq "btop4win") { "$here\rivals\btop4win" } else { Split-Path -Parent $r.File }
+    $folder = if ($r.Name -like "Windows*") { $r.File } elseif ($inConsole[$r.Name]) { Split-Path -Parent $inConsole[$r.Name] } else { Split-Path -Parent $r.File }
     Add-Row $r.Name "size on the disk" ((Get-Item $folder | ForEach-Object { if ($_.PSIsContainer) { Get-ChildItem -Recurse -File $_.FullName } else { $_ } } | Measure-Object Length -Sum).Sum / 1MB) "MB"
   } }
   # In turn, so that anything that changes on the PC meanwhile hits all of them.

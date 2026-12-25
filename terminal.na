@@ -23,10 +23,12 @@ const strong = "\t[1m"
 record Screen linux:LinuxTerminal windows:WindowsTerminal w=80 h=24 shown:[text] keys:[int]
 
 # `chosen` is the row, and `mark` the name or number of the program in it, because the rows change their places.
-record View demo=false processes=false sort=2 down=true search="" typing=false chosen=0 mark="" top=0 list_at=0 list_high=1 name_wide=20 rows:[Row] loads:[number] memories:[number] doomed:[int] name="" facts:[text] said="" ends=false
+record View demo=false processes=false sort=2 down=true search="" typing=false chosen=0 mark="" top=0 list_at=0 list_high=1 name_wide=20 rows:[Row] loads:[number] memories:[number] doomed:[int] name="" facts:[text] said="" ends=false simple=false
 
 fn main()
   let v = View(demo=contains(args(), "--demo"))
+  # Windows Terminal says that it is one, and has letters for every step.
+  v.simple = platform() == "windows" and environment("WT_SESSION") == ""
   let s = Screen()
   s.linux = LinuxTerminal()
   s.windows = WindowsTerminal()
@@ -365,19 +367,26 @@ fn look_at(v: View, r: Reader)
 
 const steps = " ▁▂▃▄▅▆▇█"
 
-# One step of the bars, from 0 for nothing to 8 for a full one.
-fn bar(level: int) -> text
+# One step of the bars, from 0 for nothing to 8 for a full one. The letters of the classic console of Windows only have a half and
+# a full one.
+fn bar(level: int, simple: bool) -> text
   if level <= 0
     return " "
+  if simple
+    if level <= 2
+      return "_"
+    if level <= 5
+      return "▄"
+    return "█"
   let at = 1 + (min(level, 8) - 1) * 3
   return slice(steps, at, at + 3)
 
 # One line of a chart that is `high` lines high. Line 0 is the one at the top.
-fn chart_line(values: [number], wide: int, high: int, line: int) -> text
+fn chart_line(values: [number], wide: int, high: int, line: int, simple: bool) -> text
   let out = spaces(wide - length(values))
   for i in max(0, length(values) - wide)..length(values)
     let level = max(1, int(round(values[i] / 100.0 * number(high * 8))))
-    out += bar(level - (high - 1 - line) * 8)
+    out += bar(level - (high - 1 - line) * 8, simple)
   return out
 
 fn color_for(load: number) -> text
@@ -433,8 +442,8 @@ fn draw(s: Screen, v: View, r: Reader, pc: Pc)
   push(out, f" {strong}Processor{plain} {load}   {strong}Memory{plain} {memory}")
   let high = clamp((s.h - 8) // 4, 0, 10)
   for i in 0..high
-    push(out, f" {warm}{chart_line(v.loads, half, high, i)}{plain}   {cool}{chart_line(v.memories, other, high, i)}")
-  push(out, core_line(r, pc, w))
+    push(out, f" {warm}{chart_line(v.loads, half, high, i, v.simple)}{plain}   {cool}{chart_line(v.memories, other, high, i, v.simple)}")
+  push(out, core_line(r, pc, w, v.simple))
   let name_wide = w - 42
   v.name_wide = name_wide
   let last = "Running"
@@ -454,14 +463,14 @@ fn draw(s: Screen, v: View, r: Reader, pc: Pc)
     show_facts(v, out, w)
   show_lines(s, out)
 
-fn core_line(r: Reader, pc: Pc, w: int) -> text
+fn core_line(r: Reader, pc: Pc, w: int, simple: bool) -> text
   let right = f"Disk {size_text(r.speed)}/s   Received {size_text(int(last_of(pc.down)))}/s   Sent {size_text(int(last_of(pc.up)))}/s"
   let left = f" {quiet}Cores {warm}"
   let used = 7
   for core in pc.cores
     if used + length(right) + 4 > w
       break
-    left += bar(max(1, int(round(last_of(core) * 0.08))))
+    left += bar(max(1, int(round(last_of(core) * 0.08))), simple)
     used += 1
   return left + quiet + fit(right, w - used - 1, true)
 

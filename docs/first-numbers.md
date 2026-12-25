@@ -67,7 +67,7 @@ It needs administrator rights, because Windows Task Manager runs with them. It i
 
 `-Locked` is for a PC whose screen is locked, and needs no administrator rights. It leaves out Windows Task Manager and the pictures, and measures the size, the time until there is a window, the memory and the processor time. Programs may draw less behind a locked screen, so that is only a first look.
 
-Noirometer itself goes into `rivals/noirometer`. Two rivals have to be downloaded first, from their own release pages:
+Noirometer itself goes into `rivals/noirometer`. Its terminal version goes into `rivals/noirometer-terminal`. Two rivals have to be downloaded first, from their own release pages:
 
 - [System Informer](https://github.com/winsiderss/systeminformer/releases), the portable ZIP, into `rivals/systeminformer`
 - [btop4win](https://github.com/aristocratos/btop4win/releases) into `rivals/btop4win`. Its page says that Windows 11 may wrongly take it for a virus.

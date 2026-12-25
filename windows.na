@@ -173,6 +173,31 @@ fn file_letters(p: Program) -> bytes
   put_int32(out, 65536, get_int32(size, 0))
   return out
 
+# The file of a program that Windows doesn't let this one open, such as a service. The path begins with the name of the disk's
+# device, so it's no path to show, but Windows can read the file by it. Ends with two zeros, and is empty when there is none.
+fn device_letters(id: int) -> bytes
+  let start = "\\\\?\\GLOBALROOT"
+  let head = length(start) * 2
+  let out = bytes(head + 65538)
+  for i in 0..length(start)
+    put_byte(out, i * 2, start[i])
+  let place = address_of(out, out, 0) + head
+  let asked = bytes(24)
+  put_int32(asked, 0, id)
+  # The size of the room for the name, and where it is.
+  put_byte(asked, 10, 254)
+  put_byte(asked, 11, 255)
+  put_int32(asked, 16, bit_and(place, 4294967295))
+  put_int32(asked, 20, shift_right(place, 32))
+  if nt_query(88, asked, 24, bytes(8)) != 0
+    return bytes(0)
+  let size = get_byte(asked, 8) + get_byte(asked, 9) * 256
+  if size == 0
+    return bytes(0)
+  put_byte(out, head + size, 0)
+  put_byte(out, head + size + 1, 0)
+  return out
+
 fn windows_path(p: Program) -> text
   let letters = file_letters(p)
   if length(letters) > 0

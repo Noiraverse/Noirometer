@@ -21,9 +21,11 @@ const across = 16
 const row_high = 22.0
 # How long a frame may read icons, in millionths of a second. The others come in the next one.
 const icon_time = 5000
+# The window opens first, and the icons come this much later.
+const icon_delay = 100000
 
 # `size` is in dots of the screen. The first place has the icon for programs without one.
-record ProgramIcons ready=false sheet:noice.Painting size=0 count=0 places:{text: int}
+record ProgramIcons since=0 sheet:noice.Painting size=0 count=0 places:{text: int}
 
 # The name in a row begins with these spaces, because its icon is there.
 fn room_for_icon(ui: noice.Ui) -> text
@@ -37,10 +39,10 @@ fn room_for_icon(ui: noice.Ui) -> text
 
 # Puts the icons over the rows of the table that was just drawn.
 fn draw_icons(window: noice.Window, ui: noice.Ui, icons: ProgramIcons, table: noice.Table, r: Reader, rows: [Row], demo: bool)
-  if not icons.ready
-    # The first picture of the window doesn't wait for them.
-    icons.ready = true
-    ui.soon = 1
+  if icons.since == 0
+    icons.since = clock()
+  if clock() - icons.since < icon_delay
+    ui.soon = 50
     return
   let scale = window.scale
   if scale <= 0.0
@@ -111,9 +113,14 @@ fn icon_place(icons: ProgramIcons, sheet: noice.Painting, p: Program, demo: bool
   let letters = bytes(0)
   if not demo and platform() == "windows"
     letters = file_letters(p)
-    if length(letters) == 0
-      return 0
-    path = name_at(letters, 0, get_int32(letters, 65536) * 2, [])
+    if length(letters) > 0
+      path = name_at(letters, 0, get_int32(letters, 65536) * 2, [])
+    else
+      letters = device_letters(p.id)
+      if length(letters) == 0
+        return 0
+      # Their names are enough here, because few programs are like this.
+      path = "* " + p.name
   let known = get(icons.places, path, -1)
   if known >= 0
     return known
