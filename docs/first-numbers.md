@@ -56,7 +56,7 @@ Nothing of this is measured yet. This is only the plan.
 
 `race/race.ps1` measures Windows Task Manager, System Informer, WinRust's Task Manager and btop4win in turn:
 
-- **Opening**, 20 times each after a first one that is kept apart. It takes pictures of the window all the time. The list counts as readable when the picture has 90% of the detail that it has 3 seconds later. The last picture of the first round is saved, so that somebody can check it.
+- **Opening**, 20 times each after a first one that is kept apart. It takes pictures of the window all the time. The names count as readable when the picture has 40% of the detail that it has 3 seconds later, and the list as filled in at 90%, because some programs add user names and descriptions afterwards. `detail.csv` has every step, and the last picture of the first round is saved.
 - **Memory** (private working set) after a minute, and **processor time** over 5 minutes, in a window of 1200 x 800.
 - The same with 500 and 2,000 more programs, and the reader in Noira and Rust beside it.
 - **Size** on the disk.
@@ -82,8 +82,10 @@ rustc --edition 2024 -C opt-level=3 -C strip=symbols -o ../race/live_rs.exe live
 
 A run only counts when the measured window was in front at least 99% of the time. The others are thrown out and repeated up to twice, and `raw.csv` lists them too.
 
-**Not tried yet:** the script has never run on Windows. Its syntax is checked, and the part that finds windows, takes pictures and closes them worked with a small test program in Wine. So `-Quick` comes first.
+**Tried so far:** in Windows Sandbox, the opening, memory and processor rounds work for Windows Task Manager and System Informer. The Sandbox blocks programs without a signature, so WinRust's Task Manager, btop4win and our own programs couldn't start there. `-Quick` comes first on a real PC.
+
+System Informer asks at its first start whether it may check files online, and takes a closed window for a yes. The script turns that off before it starts it.
 
 ## Windows Sandbox
 
-`race/trial.wsb` starts the short trial in Windows Sandbox, where mistakes stay inside: it has no network, and everything but the results is gone when it closes. It hasn't been tried yet. Speed numbers have to come from the real PC, because the Sandbox is a virtual machine. It needs Windows Pro, Enterprise or Education, and has to be turned on in Windows first.
+`race/trial.wsb` starts the short trial in Windows Sandbox, where mistakes stay inside: it has no network, and everything but the results is gone when it closes. It blocks programs without a signature. Speed numbers have to come from the real PC, because the Sandbox is a virtual machine. It needs Windows Pro, Enterprise or Education, and has to be turned on in Windows first.

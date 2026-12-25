@@ -107,7 +107,7 @@ public static class Race {
       }
       Look l = new Look(); l.Ms = ms; l.Edges = edges; l.InFront = InFront(w); looks.Add(l);
     }
-    if (picture != null && map != IntPtr.Zero) Save(picture, bits, cw, ch);
+    if (!string.IsNullOrEmpty(picture) && map != IntPtr.Zero) Save(picture, bits, cw, ch);
     if (map != IntPtr.Zero) { SelectObject(dc, old); DeleteObject(map); } DeleteDC(dc); ReleaseDC(IntPtr.Zero, screen); return looks;
   }
   static void Save(string path, IntPtr bits, int w, int h) {
@@ -124,7 +124,7 @@ function New-Rival($name, $file, $words, $names, $note) {
 }
 $rivals = @(
   (New-Rival "Windows Task Manager" "$env:SystemRoot\System32\taskmgr.exe" "" @("Taskmgr.exe") "comes with Windows"),
-  (New-Rival "System Informer" "$here\rivals\systeminformer\SystemInformer.exe" "-settings `"$here\rivals\si-settings.json`"" @("SystemInformer.exe") "from its portable ZIP, with empty settings"),
+  (New-Rival "System Informer" "$here\rivals\systeminformer\SystemInformer.exe" "-settings `"$here\rivals\si-settings.json`"" @("SystemInformer.exe") "from its portable ZIP, without its first question, online checks and update check"),
   (New-Rival "WinRust Task Manager" "$here\rivals\winrust\rtaskmgr-win32.exe" "" @("rtaskmgr-win32.exe") "built by us from its source, not installed"),
   (New-Rival "btop4win" "$env:SystemRoot\System32\conhost.exe" "`"$here\rivals\btop4win\btop4win.exe`"" @("btop4win.exe", "conhost.exe") "in the plain console of Windows, whose memory and work are counted too")
 )
@@ -163,6 +163,7 @@ function Get-Use($r, $before) {
 }
 $rows = New-Object System.Collections.ArrayList
 $others = New-Object System.Collections.ArrayList
+$curve = New-Object System.Collections.ArrayList
 # `front` is how much of the time the window was in front, in percent. Runs below 99 don't count in the summary.
 function Add-Row($who, $what, $value, $unit, $front = 100) {
   [void]$rows.Add([pscustomobject]@{ who = $who; what = $what; value = [math]::Round($value, 2); unit = $unit; front = [math]::Round($front, 1); counts = $front -ge 99 })
@@ -202,7 +203,10 @@ if (-not $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
   throw "Start this as administrator. The Task Manager of Windows runs as one, and nobody else may close it." }
 [void][Race]::SetProcessDPIAware()
 New-Item -ItemType Directory -Force $Out | Out-Null
-if (Test-Path "$here\rivals\systeminformer") { Set-Content -Encoding ASCII "$here\rivals\si-settings.json" "{}" }
+if (Test-Path "$here\rivals\systeminformer") {
+  # At its first start it asks whether it may check files online, and takes a closed window for a yes. So that's off here.
+  Set-Content -Encoding ASCII "$here\rivals\si-settings.json" '{"OnlineChecks.PartnerPromptShown": "1", "OnlineChecks.EnableScanning": "0", "UpdateChecker.PromptStart": "0"}'
+}
 if (Test-Path "$here\rivals\btop4win") { Set-Content -Encoding ASCII "$here\rivals\btop4win\btop.conf" "update_ms = 1000" }
 
 # What the rivals remember is put back at the end.
@@ -218,7 +222,7 @@ try {
 
   foreach ($r in $rivals) {
     $folder = if ($r.Name -like "Windows*") { $r.File } elseif ($r.Name -eq "btop4win") { "$here\rivals\btop4win" } else { Split-Path -Parent $r.File }
-    Add-Row $r.Name "size on the disk" ((Get-ChildItem -Recurse -File $folder | Measure-Object Length -Sum).Sum / 1MB) "MB"
+    Add-Row $r.Name "size on the disk" ((Get-Item $folder | ForEach-Object { if ($_.PSIsContainer) { Get-ChildItem -Recurse -File $_.FullName } else { $_ } } | Measure-Object Length -Sum).Sum / 1MB) "MB"
   }
   # In turn, so that anything that changes on the PC meanwhile hits all of them.
   for ($i = 0; $i -le $opens; $i++) { foreach ($r in $rivals) { for ($try = 0; $try -lt 3; $try++) {
@@ -229,14 +233,18 @@ try {
       $last = @($looks | Select-Object -Last 10 | ForEach-Object { $_.Edges } | Sort-Object)
       if (-not $last.Count) { throw "$($r.Name): no pictures" }
       $full = $last[[math]::Floor($last.Count / 2)]
+      # At 40% of the detail the names are readable, as pictures of two rivals showed. At 90% the slow columns are there too.
+      $names = @($looks | Where-Object { $_.Edges -ge 0.4 * $full })[0]
       $ready = @($looks | Where-Object { $_.Edges -ge 0.9 * $full })[0]
-      $after = @($looks | Where-Object { $_.Ms -ge $ready.Ms })
+      foreach ($l in $looks) { [void]$curve.Add([pscustomobject]@{ who = $r.Name; round = $i; try = $try; ms = [math]::Round($l.Ms, 1); detail = $l.Edges; front = $l.InFront }) }
+      $after = @($looks | Where-Object { $_.Ms -ge $names.Ms })
       $front = 100 * @($after | Where-Object { $_.InFront }).Count / $after.Count
       if ($front -lt 99) { [void]$others.Add("$($r.Name), opening: $([Race]::WhoIsInFront())") }
       # The first round is kept apart, because the program may still have to come from the disk.
       $label = if ($i -eq 0) { "first " } else { "" }
       Add-Row $r.Name ($label + "window") $o.Shown "ms" $front
-      Add-Row $r.Name ($label + "list") $ready.Ms "ms" $front
+      Add-Row $r.Name ($label + "names readable") $names.Ms "ms" $front
+      Add-Row $r.Name ($label + "all filled in") $ready.Ms "ms" $front
     } finally { Close-Rival $r $o.Window $o.Before }
     if ($front -ge 99) { break }
   } } }
@@ -256,6 +264,7 @@ try {
   }
 } finally {
   if ($crowd) { $crowd.StandardInput.WriteLine(); [void]$crowd.WaitForExit(30000) }
+  $curve | Export-Csv -NoTypeInformation -Encoding UTF8 (Join-Path $Out "detail.csv")
   $rows | Export-Csv -NoTypeInformation -Encoding UTF8 (Join-Path $Out "raw.csv")
   foreach ($k in $kept) {
     $copy = Join-Path $safe (Split-Path -Leaf $k)
