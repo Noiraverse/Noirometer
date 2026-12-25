@@ -130,6 +130,7 @@ fn read_windows(r: Reader) or mistake
       break
     at += next
   end_round(r)
+  mend_short_round(r)
   let status = bytes(64)
   put_int32(status, 0, 64)
   if memory_status(status) != 0

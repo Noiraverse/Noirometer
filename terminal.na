@@ -134,8 +134,9 @@ fn read_all(v: View, r: Reader, pc: Pc)
       return
     read_linux_pc(pc, false) else problem
       v.said = problem.message
-  keep(v.loads, r.load)
-  keep(v.memories, 100.0 * number(r.memory // 1048576) / number(max(1, r.memory_all // 1048576)))
+  if gives_bar(r)
+    keep(v.loads, r.load)
+    keep(v.memories, 100.0 * number(r.memory // 1048576) / number(max(1, r.memory_all // 1048576)))
   fill(v, r)
 
 # As many seconds as a wide terminal has columns.

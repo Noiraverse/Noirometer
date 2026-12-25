@@ -53,6 +53,21 @@ fn end_round(r: Reader)
   for id in gone
     remove(r.known, id)
 
+# A bar of the charts stands for a second. The first two rounds come one right after the other, and what they see is mostly the
+# start of the app itself.
+fn gives_bar(r: Reader) -> bool
+  return r.round > 1 and r.passed >= 300000
+
+# Windows counts the time that nobody used in steps of about 16 ms, and not always at once. Right after the start, when a round
+# is short, that can look like a PC with all of its work to do. The programs' own times are exact, so their sum is better then.
+fn mend_short_round(r: Reader)
+  if r.round < 2 or gives_bar(r)
+    return
+  let sum = 0.0
+  for id, p in r.known
+    sum += p.load
+  r.load = min(sum, 100.0)
+
 # "chat, music" finds both.
 fn words_of(search: text) -> [text]
   let out: [text] = []

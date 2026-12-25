@@ -128,6 +128,8 @@ fn read_round(app: App, r: Reader) -> bool
   read_system(app, r) else problem
     app.said = problem.message
     return false
+  if not gives_bar(r)
+    return true
   remember(app.loads, r.load)
   remember(app.memories, number(r.memory // 1048576) * 100.0 / number(max(1, r.memory_all // 1048576)))
   remember(app.speeds, number(r.speed))

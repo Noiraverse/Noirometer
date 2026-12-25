@@ -1,6 +1,6 @@
 # Where it stopped, and what comes next
 
-Version 0.0.17. The window uses Noice 0.1.0, which has no SDL and only opens windows on Windows for now.
+Version 0.0.18. The window uses Noice 0.1.0, which has no SDL and only opens windows on Windows for now.
 
 ## The terminal version against btop
 

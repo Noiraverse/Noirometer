@@ -154,3 +154,21 @@ fn test_old_icon()
 fn test_simple_bars()
   expect(bar(1, true) == "_" and bar(4, true) == "▄" and bar(8, true) == "█")
   expect(bar(1, false) == "▁" and bar(8, false) == "█" and bar(0, true) == " ")
+
+fn test_short_round()
+  let r = made()
+  r.known[8].load = 3.0
+  r.known[12].load = 2.0
+  r.known[16].load = 0.0
+  r.load = 100.0
+  r.round = 2
+  r.passed = 40000
+  expect(not gives_bar(r))
+  mend_short_round(r)
+  expect(r.load == 5.0)
+  # A whole second is long enough for what Windows says.
+  r.load = 60.0
+  r.passed = 1000000
+  expect(gives_bar(r))
+  mend_short_round(r)
+  expect(r.load == 60.0)
