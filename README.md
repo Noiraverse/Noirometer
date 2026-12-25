@@ -10,7 +10,7 @@ An open-source task manager, for Windows first, made with [Noira](https://github
 
 Everything in these pictures is made up. `noirometer --demo` shows the same.
 
-**Status:** early work. The app runs on Windows 11 and on Linux, and it can end a program on both. We haven't raced it against other task managers yet, and there is no download.
+**Status:** early work. The window is for Windows 10 and 11. On Linux there is a version for the terminal. The full race against other task managers isn't finished yet, and there is no download.
 
 ## What it does
 
@@ -23,7 +23,7 @@ Everything in these pictures is made up. `noirometer --demo` shows the same.
 - Keeps the order, the view and the place of the window for the next time
 - Ends a program after asking. On Windows it refuses the ones that Windows can't run without
 - Draws the last minute of processor, memory, and reading and writing
-- Has a page with charts for each core, the network and the graphics card. On Linux, the last one only comes with an AMD card
+- Has a page with charts for each core, the network and the graphics card
 
 There is also a small version for the terminal, with the list, sorting, search, ending a program and the charts. It works on Linux and hasn't been tried on Windows yet.
 
@@ -31,14 +31,14 @@ There is also a small version for the terminal, with the list, sorting, search, 
 
 ## Build it
 
-You need Noira 0.3.1, Noice 0.0.249 and SDL3.
+You need Noira 0.3.1, and Noice 0.1.0 for the window.
 
 1. Copy Noice's `libraries` folder into this one.
-2. Noice 0.0.249 needs two small changes for Noira 0.3: `patch -p0 < patches/noice-0.0.249.patch`
-3. `noira build main.na --window --out noirometer.exe`
-4. Put `SDL3.dll` beside it. On Linux that's `libSDL3.so.0`.
+2. `noira build main.na --window --out noirometer.exe`
 
-The terminal version needs neither Noice nor SDL3: `noira build terminal.na --out noirometer-terminal`
+That makes one file, which needs nothing beside it. From Linux, add `--for windows`.
+
+The terminal version doesn't need Noice: `noira build terminal.na --out noirometer-terminal`
 
 `noira test tests.na` runs the tests. `noirometer --measure` works for 35 seconds, prints how much processor time the app itself needs and for what, and closes.
 

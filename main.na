@@ -11,10 +11,13 @@ use measure
 
 const warm = 15774805
 const hot = 15226432
+# The same two for letters on a light window, where the bright ones are hard to read.
+const dark_warm = 10050560
+const dark_hot = 12333085
 const cool = 7253199
 const calm = 10339502
 
-record App search="" view=0 loads:[number] memories:[number] speeds:[number] rows:[Row] cells:[[text]] doomed:[int] name="" said="" find=false demo=false about=0 path="" seen=-1 sorted=2 title="" facts=""
+record App search="" view=0 loads:[number] memories:[number] speeds:[number] rows:[Row] cells:[[text]] doomed:[int] name="" said="" find=false demo=false about=0 path="" seen=-1 sorted=2 title="" facts="" light=false
 
 fn read_system(app: App, r: Reader) or mistake
   if app.demo
@@ -46,7 +49,8 @@ fn main()
   let window = noice.open_quick("Noirometer", 860, 620)
   noice.set_smallest(window, 520, 360)
   let ui = noice.Ui()
-  if noice.system_is_light()
+  app.light = noice.system_is_light()
+  if app.light
     noice.set_theme(ui, noice.light_theme())
   let kept = "Noirometer"
   if app.demo
@@ -184,12 +188,17 @@ fn page(ui: noice.Ui, app: App, r: Reader, pc: Pc, table: noice.Table)
   noice.end_off(ui)
   noice.end_row(ui)
 
+  let busy = warm
+  let very_busy = hot
+  if app.light
+    busy = dark_warm
+    very_busy = dark_hot
   for i, row in app.rows
     noice.color_cell(table, i, 0, ui.front)
     if row.load >= 25.0
-      noice.color_cell(table, i, 1, hot)
+      noice.color_cell(table, i, 1, very_busy)
     else if row.load >= 1.0
-      noice.color_cell(table, i, 1, warm)
+      noice.color_cell(table, i, 1, busy)
     else
       noice.color_cell(table, i, 1, ui.quiet)
   let last = "Running"

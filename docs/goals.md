@@ -7,9 +7,9 @@ These are the numbers Noirometer should reach on an ordinary Windows PC with abo
 | From the start to a full list | under 200 ms | Not measured. The window is there after 110 to 144 ms (version 0.0.4, 5 starts) |
 | Its own memory, private working set | under 20 MB | 17.4 MB (version 0.0.6) |
 | Its own processor use, window open, one refresh a second | under 0.5% of one core | 0.35 to 0.37% (version 0.0.6, 5 runs of 30 seconds with `--measure`) |
-| Files to download | under 6 MB together | 2.2 MB, and SDL3 comes on top |
+| Files to download | under 6 MB together | 2.5 MB, one file (version 0.0.14) |
 
-The PC had Windows 11, 20 cores and 313 processes. Its screen was locked during the measuring, so these numbers can change when the window is really shown. They are a first look, not a comparison with anything.
+The first three were measured with an older Noice, before version 0.0.14. The PC had Windows 11, 20 cores and 313 processes. Its screen was locked during the measuring, so these numbers can change when the window is really shown. They are a first look, not a comparison with anything.
 
 Two thirds of the processor use is Windows putting the list together, which every task manager that asks for it has to pay. Drawing takes most of the rest.
 
