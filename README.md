@@ -29,7 +29,7 @@ You need Noira 0.3.1, Noice 0.0.249 and SDL3.
 3. `noira build main.na --window --out noirometer.exe`
 4. Put `SDL3.dll` beside it. On Linux that's `libSDL3.so.0`.
 
-`noira test tests.na` runs the tests.
+`noira test tests.na` runs the tests. `noirometer --measure` works for 35 seconds, prints how much processor time the app itself needs and for what, and closes.
 
 ## What is here
 
@@ -39,6 +39,7 @@ You need Noira 0.3.1, Noice 0.0.249 and SDL3.
 | `programs.na` | The list: adding up, sorting out, searching |
 | `windows.na`, `linux.na` | What asks the system |
 | `demo.na` | The made-up programs |
+| `measure.na` | Counts the app's own processor time |
 | [reader/](reader) | The first test: reading the list from Windows, in Noira and in Rust |
 | [race/](race) | Measures task managers side by side on Windows |
 | [docs/first-numbers.md](docs/first-numbers.md) | How it's measured, and the results so far |

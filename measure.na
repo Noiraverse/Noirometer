@@ -1,0 +1,59 @@
+# Where Noirometer's own processor time goes. `noirometer --measure` works for 30 seconds, prints that and closes.
+library "kernel32.dll"
+  fn this_thread() -> int = "GetCurrentThread"
+  fn this_process() -> int = "GetCurrentProcess"
+  fn thread_cycles(thread: int, into: bytes) -> int32 = "QueryThreadCycleTime"
+  fn process_cycles(process: int, into: bytes) -> int32 = "QueryProcessCycleTime"
+
+library "libc.so.6"
+  fn time_of(which: int32, into: bytes) -> int32 = "clock_gettime"
+
+# `parts` are the processor's cycles on Windows and nanoseconds on Linux, and `each_ms` is how many of them a millisecond has.
+record Measure on=false room:bytes parts:[int] last=0 all=0 start=0 frames=0 each_ms=1000000.0
+
+fn counted(m: Measure, whole: bool) -> int
+  if platform() == "windows"
+    if whole
+      process_cycles(this_process(), m.room)
+    else
+      thread_cycles(this_thread(), m.room)
+    return bit_or(shift_left(get_int32(m.room, 4), 32), bit_and(get_int32(m.room, 0), 4294967295))
+  let which = 3
+  if whole
+    which = 2
+  time_of(which, m.room)
+  return get_int32(m.room, 0) * 1000000000 + get_int32(m.room, 8)
+
+# Begins after the window has settled, so that opening doesn't count.
+fn start_measure(m: Measure)
+  m.room = bytes(16)
+  m.parts = [0, 0, 0, 0]
+  if platform() == "windows"
+    let from = counted(m, false)
+    let at = clock()
+    while clock() - at < 100000
+      m.frames = 0
+    m.each_ms = number(counted(m, false) - from) / number(clock() - at) * 1000.0
+  m.frames = 0
+  m.start = clock()
+  m.all = counted(m, true)
+  m.last = counted(m, false)
+
+# What was spent since the last call belongs to this part.
+fn count_part(m: Measure, part: int)
+  if not m.on or m.start == 0
+    return
+  let now = counted(m, false)
+  m.parts[part] += now - m.last
+  m.last = now
+
+fn print_measure(m: Measure)
+  if m.each_ms <= 0.0
+    print("The system doesn't count this.")
+    return
+  let seconds = number(clock() - m.start) / 1000000.0
+  let all = number(counted(m, true) - m.all) / m.each_ms / seconds
+  print(f"{m.frames} frames in {seconds} seconds")
+  print(f"{all} ms of processor time each second, {all / 10.0}% of one core")
+  for i, name in ["asking the system", "the list", "the page", "drawing and waiting"]
+    print(f"  {name}: {number(m.parts[i]) / m.each_ms / seconds} ms")

@@ -4,6 +4,7 @@ use programs
 use windows
 use linux
 use demo
+use measure
 
 const warm = 15774805
 const hot = 15226432
@@ -38,10 +39,25 @@ fn main()
   let ui = noice.Ui()
   if noice.system_is_light()
     noice.set_theme(ui, noice.light_theme())
+  # Nothing here changes between two rounds unless somebody does something.
+  window.wait = 1000
+  let m = Measure(on=contains(args(), "--measure"))
+  let opened = clock()
   while noice.next_frame(window, ui, [96.0, -1.0, 0.0, -1.0])
+    if m.on and m.start == 0 and clock() - opened > 5000000
+      start_measure(m)
+    m.frames += 1
+    count_part(m, 3)
     if noice.every(window, 1.0)
-      refresh(app, r)
+      if read_round(app, r)
+        count_part(m, 0)
+        fill_list(app, r)
+    count_part(m, 1)
     page(ui, app, r, table)
+    count_part(m, 2)
+    if m.start > 0 and clock() - m.start > 30000000
+      print_measure(m)
+      return
 
 fn new_table() -> noice.Table
   return noice.Table(parts=[0.0, 100.0, 110.0, 150.0, 90.0], right=[1, 2, 3, 4], sort=2, down=true, key=0)
@@ -52,13 +68,17 @@ fn remember(values: [number], value: number)
     remove(values, 0)
 
 fn refresh(app: App, r: Reader)
+  if read_round(app, r)
+    fill_list(app, r)
+
+fn read_round(app: App, r: Reader) -> bool
   read_system(app, r) else problem
     app.said = problem.message
-    return
+    return false
   remember(app.loads, r.load)
   remember(app.memories, number(r.memory // 1048576) * 100.0 / number(max(1, r.memory_all // 1048576)))
   remember(app.speeds, number(r.speed))
-  fill_list(app, r)
+  return true
 
 fn fill_list(app: App, r: Reader)
   app.rows = rows_of(r, app.search, app.view == 0)
