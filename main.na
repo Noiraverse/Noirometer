@@ -11,7 +11,7 @@ const hot = 15226432
 const cool = 7253199
 const calm = 10339502
 
-record App search="" view=0 loads:[number] memories:[number] speeds:[number] rows:[Row] cells:[[text]] doomed:[int] name="" said="" find=false demo=false about=0 path="" seen=-1
+record App search="" view=0 loads:[number] memories:[number] speeds:[number] rows:[Row] cells:[[text]] doomed:[int] name="" said="" find=false demo=false about=0 path="" seen=-1 sorted=2
 
 fn read_system(app: App, r: Reader) or mistake
   if app.demo
@@ -183,6 +183,11 @@ fn page(ui: noice.Ui, app: App, r: Reader, table: noice.Table)
   if app.view == 1
     last = "Number"
   noice.table(ui, table, ["Program", "Processor", "Memory", "Read and written", last], app.cells)
+  # The first click on a number puts the largest first, because that's what people look for here.
+  if table.sorts and table.sort != app.sorted
+    table.down = table.sort > 0
+    ui.soon = 1
+  app.sorted = table.sort
   let does = noice.context(ui, ["End program", "Open its folder", "Copy its name", "Copy its path"])
   # A right click chooses its row first.
   chosen = table.chosen
