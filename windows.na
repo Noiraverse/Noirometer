@@ -13,7 +13,12 @@ library "kernel32.dll"
   fn is_critical(process: int, answer: bytes) -> int32 = "IsProcessCritical"
   fn terminate(process: int, code: int32) -> int32 = "TerminateProcess"
   fn close_handle(process: int) -> int32 = "CloseHandle"
+  fn path_of(process: int, flags: int32, into: bytes, size: bytes) -> int32 = "QueryFullProcessImageNameW"
+  fn time_now(into: bytes) = "GetSystemTimeAsFileTime"
   fn last_error() -> int32 = "GetLastError"
+
+library "shell32.dll"
+  fn shell_open(window: int, verb: int, what: bytes, more: int, folder: int, show: int32) -> int = "ShellExecuteW"
 
 fn int64_at(block: bytes, at: int) -> int
   return bit_or(shift_left(get_int32(block, at + 4), 32), bit_and(get_int32(block, at), 4294967295))
@@ -113,3 +118,47 @@ fn end_windows(p: Program) -> text
     why = f"Windows couldn't end {p.name}."
   close_handle(process)
   return why
+
+# The program's file as Windows writes it, two bytes for each letter, or nothing. Its length in letters is at the end.
+fn file_letters(p: Program) -> bytes
+  let process = open_process(4096, 0, p.id)
+  if process == 0
+    return bytes(0)
+  let out = bytes(65540)
+  let size = bytes(4)
+  let born = bytes(8)
+  let more = bytes(8)
+  put_int32(size, 0, 32767)
+  let good = process_times(process, born, more, more, more) != 0
+  good = good and int64_at(born, 0) == p.born and path_of(process, 0, out, size) != 0
+  close_handle(process)
+  if not good
+    return bytes(0)
+  put_int32(out, 65536, get_int32(size, 0))
+  return out
+
+fn windows_path(p: Program) -> text
+  let letters = file_letters(p)
+  if length(letters) > 0
+    return name_at(letters, 0, get_int32(letters, 65536) * 2, [])
+  return ""
+
+# Opens the folder. The name keeps its last backslash, so that Windows can't take it for a program of the same name.
+fn open_windows_folder(p: Program) -> bool
+  let letters = file_letters(p)
+  if length(letters) > 0
+    let i = get_int32(letters, 65536) - 1
+    while i > 0 and get_byte(letters, i * 2) + get_byte(letters, i * 2 + 1) * 256 != 92
+      i -= 1
+    if i <= 0
+      return false
+    put_byte(letters, i * 2 + 2, 0)
+    put_byte(letters, i * 2 + 3, 0)
+    return shell_open(0, 0, letters, 0, 0, 1) > 32
+  return false
+
+# For how many seconds it has been running.
+fn windows_age(p: Program) -> int
+  let now = bytes(8)
+  time_now(now)
+  return (int64_at(now, 0) - p.born) // 10000000

@@ -67,3 +67,13 @@ fn test_demo()
   read_demo(r)
   expect(r.load > 1.0 and r.load < 100.0)
   expect(length(rows_of(r, "", true)) == 24)
+
+fn test_search_several()
+  expect(length(rows_of(made(), "cat, dog", true)) == 2)
+  expect(length(rows_of(made(), "dog,", true)) == 1)
+
+fn test_time()
+  expect(time_text(-3) == "0 s")
+  expect(time_text(59) == "59 s")
+  expect(time_text(3600 * 3 + 60 * 20) == "3 h 20 min")
+  expect(time_text(86400 * 2 + 3600) == "2 d 1 h")

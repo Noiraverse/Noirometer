@@ -3,6 +3,8 @@ use programs
 
 library "libc.so.6"
   fn page_size() -> int32 = "getpagesize"
+  fn read_link(path: text, into: bytes, room: int) -> int = "readlink"
+  fn ticks_of(what: int32) -> int = "sysconf"
   fn send_signal(id: int32, signal: int32) -> int32 = "kill"
 
 fn number_after(source: text, name: text) -> int
@@ -79,3 +81,27 @@ fn end_linux(p: Program) -> text
   if send_signal(p.id, 15) != 0
     return f"Linux doesn't allow ending {p.name}."
   return ""
+
+fn linux_path(p: Program) -> text
+  let room = bytes(4096)
+  let size = read_link(f"/proc/{p.id}/exe", room, 4096)
+  let letters: [int] = []
+  for i in 0..max(0, size)
+    push(letters, get_byte(room, i))
+  return from_bytes(letters)
+
+fn open_linux_folder(p: Program) -> bool
+  let path = linux_path(p)
+  let i = length(path) - 1
+  while i > 0 and path[i] != 47
+    i -= 1
+  if i <= 0
+    return false
+  run("xdg-open", [slice(path, 0, i)]) else
+    return false
+  return true
+
+fn linux_age(p: Program) -> int
+  let source = read_file("/proc/uptime") else "0"
+  let up = number(split(source)[0]) else 0.0
+  return int(up) - p.born // max(1, ticks_of(2))

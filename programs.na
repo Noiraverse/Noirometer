@@ -52,12 +52,39 @@ fn end_round(r: Reader)
   for id in gone
     remove(r.known, id)
 
+# "chat, music" finds both.
+fn words_of(search: text) -> [text]
+  let out: [text] = []
+  for part in split(lower(search), ",")
+    if trim(part) != ""
+      push(out, trim(part))
+  return out
+
+fn is_wanted(p: Program, wanted: [text]) -> bool
+  if length(wanted) == 0
+    return true
+  let name = lower(p.name)
+  for word in wanted
+    if contains(name, word) or text(p.id) == word
+      return true
+  return false
+
+# "3 h 20 min", for how long a program has been running.
+fn time_text(seconds: int) -> text
+  if seconds < 60
+    return f"{max(0, seconds)} s"
+  if seconds < 3600
+    return f"{seconds // 60} min"
+  if seconds < 86400
+    return f"{seconds // 3600} h {seconds // 60 % 60} min"
+  return f"{seconds // 86400} d {seconds // 3600 % 24} h"
+
 fn rows_of(r: Reader, search: text, together: bool) -> [Row]
   let out: [Row] = []
   let places: {text: int} = {}
-  let what = lower(trim(search))
+  let wanted = words_of(search)
   for id, p in r.known
-    if what != "" and not contains(lower(p.name), what) and text(id) != what
+    if not is_wanted(p, wanted)
       continue
     let at = -1
     if together

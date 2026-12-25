@@ -11,7 +11,7 @@ const hot = 15226432
 const cool = 7253199
 const calm = 10339502
 
-record App search="" view=0 loads:[number] memories:[number] speeds:[number] rows:[Row] cells:[[text]] doomed:[int] name="" said="" find=false demo=false
+record App search="" view=0 loads:[number] memories:[number] speeds:[number] rows:[Row] cells:[[text]] doomed:[int] name="" said="" find=false demo=false about=0 path="" seen=-1
 
 fn read_system(app: App, r: Reader) or mistake
   if app.demo
@@ -26,6 +26,25 @@ fn end_program(p: Program) -> text
     return end_windows(p)
   return end_linux(p)
 
+fn path_of_program(app: App, p: Program) -> text
+  if app.demo
+    return f"C:\\Program Files\\Made up\\{p.name}"
+  if platform() == "windows"
+    return windows_path(p)
+  return linux_path(p)
+
+fn open_folder_of(p: Program) -> bool
+  if platform() == "windows"
+    return open_windows_folder(p)
+  return open_linux_folder(p)
+
+fn age_of(app: App, p: Program) -> int
+  if app.demo
+    return p.id * 37
+  if platform() == "windows"
+    return windows_age(p)
+  return linux_age(p)
+
 fn main()
   let app = App(demo=contains(args(), "--demo"))
   let r = Reader()
@@ -39,6 +58,12 @@ fn main()
   let ui = noice.Ui()
   if noice.system_is_light()
     noice.set_theme(ui, noice.light_theme())
+  let kept = "Noirometer"
+  if app.demo
+    kept = "Noirometer demo"
+  let settings = noice.open_settings(window, kept)
+  if not app.demo
+    keep_choices(app, table, settings, false)
   # Nothing here changes between two rounds unless somebody does something.
   window.wait = 1000
   let m = Measure(on=contains(args(), "--measure"))
@@ -55,9 +80,26 @@ fn main()
     count_part(m, 1)
     page(ui, app, r, table)
     count_part(m, 2)
+    if not app.demo
+      keep_choices(app, table, settings, true)
     if m.start > 0 and clock() - m.start > 30000000
       print_measure(m)
       return
+
+# How the person looks at the list, for the next time.
+fn keep_choices(app: App, table: noice.Table, settings: noice.Settings, write: bool)
+  if write
+    noice.set_setting(settings, "view", text(app.view))
+    noice.set_setting(settings, "sort", text(table.sort))
+    noice.set_setting(settings, "down", text(table.down))
+    return
+  let view = int(noice.setting(settings, "view", "0")) else 0
+  let sort = int(noice.setting(settings, "sort", "2")) else 2
+  app.view = clamp(view, 0, 1)
+  table.sort = clamp(sort, -1, 4)
+  table.down = noice.setting(settings, "down", "true") == "true"
+  if app.view == 1
+    table.key = 4
 
 fn new_table() -> noice.Table
   return noice.Table(parts=[0.0, 100.0, 110.0, 150.0, 90.0], right=[1, 2, 3, 4], sort=2, down=true, key=0)
@@ -111,7 +153,7 @@ fn page(ui: noice.Ui, app: App, r: Reader, table: noice.Table)
   if app.find
     noice.focus_next(ui)
     app.find = false
-  let search = noice.edit(ui, app.search, "Find a program")
+  let search = noice.edit(ui, app.search, "Find programs, such as: chat, music")
   let view = noice.dropdown(ui, ["Programs", "Every process"], app.view)
   if search != app.search or view != app.view
     if view != app.view
@@ -141,6 +183,13 @@ fn page(ui: noice.Ui, app: App, r: Reader, table: noice.Table)
   if app.view == 1
     last = "Number"
   noice.table(ui, table, ["Program", "Processor", "Memory", "Read and written", last], app.cells)
+  let does = noice.context(ui, ["End program", "Open its folder", "Copy its name", "Copy its path"])
+  # A right click chooses its row first.
+  chosen = table.chosen
+  some = chosen >= 0 and chosen < length(app.rows)
+  ends = ends or does == 0
+  if some and does > 0
+    do_with(app, r, app.rows[chosen], does)
   if some and (ends or noice.shortcut(ui, "Delete")) and length(app.doomed) == 0
     let row = app.rows[chosen]
     app.name = row.name
@@ -150,12 +199,59 @@ fn page(ui: noice.Ui, app: App, r: Reader, table: noice.Table)
   if noice.shortcut(ui, "Ctrl+F")
     app.find = true
 
-  noice.start_row(ui, [0.0, 0.0])
-  noice.words(ui, app.said, ui.quiet)
+  noice.start_row(ui, [0.0, 230.0])
+  let about = app.said
+  if some
+    # What it said was about the one before.
+    if app.seen != app.rows[chosen].id and length(app.doomed) == 0
+      app.seen = app.rows[chosen].id
+      app.said = ""
+      about = ""
+  if some and about == ""
+    about = details(ui, app, r, app.rows[chosen])
+  noice.words(ui, about, ui.quiet)
   noice.words_right(ui, f"{length(r.known)} processes, {noice.format_int(r.threads)} threads", ui.quiet)
   noice.end_row(ui)
   if length(app.doomed) > 0
     ask_to_end(ui, app, r)
+
+fn do_with(app: App, r: Reader, row: Row, what: int)
+  let p = get(r.known, row.id, none)
+  if p
+    app.said = ""
+    if what == 1
+      if app.demo or not open_folder_of(p)
+        app.said = f"The folder of {p.name} can't be opened."
+    else if what == 2
+      noice.copy_text(p.name)
+    else
+      let path = path_of_program(app, p)
+      if path == ""
+        app.said = f"The system doesn't say where {p.name} is."
+      else
+        noice.copy_text(path)
+
+# Where the chosen program is and how long it has been running. The path is only asked for once.
+fn details(ui: noice.Ui, app: App, r: Reader, row: Row) -> text
+  let p = get(r.known, row.id, none)
+  if p
+    if app.about != p.id
+      app.about = p.id
+      app.path = path_of_program(app, p)
+    let what = f"Running for {time_text(age_of(app, p))}"
+    if app.path != ""
+      # The end of a long path says more than its start.
+      let path = app.path
+      let room = number(ui.w) - 280.0 - noice.text_width(ui, what, 1.0)
+      while length(path) > 20 and noice.text_width(ui, path, 1.0) > room
+        let from = 8
+        # Not in the middle of a letter such as é, which has several bytes.
+        while from < length(path) and path[from] >= 128 and path[from] < 192
+          from += 1
+        path = "..." + slice(path, from, length(path))
+      return path + "  |  " + what
+    return what
+  return ""
 
 fn ask_to_end(ui: noice.Ui, app: App, r: Reader)
   let what = "What isn't saved in it is lost."
