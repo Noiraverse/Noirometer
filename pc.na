@@ -2,19 +2,31 @@
 
 # `busy` and `all` are the last counts of each core. `running` counts how long each part of a graphics card has worked, in
 # units of 100 nanoseconds. `cards` and `nets` are the numbers that the system gave to those parts and to the network cards.
-record Pc round=0 at=0 passed=0 busy:[int] all:[int] cores:[[number]] received=0 sent=0 down:[number] up:[number] running:[int] most=0.0 gpu:[number] cards:[[int]] nets:[int] block:bytes
+#
+# Asking for the network and the graphics card costs as much as the list of all programs. So `wide`, whether to ask for them
+# in this round, is only true every fifth time while nobody looks at the charts. `passed` is the time since they were asked,
+# in microseconds, and `seconds` for how many bars that is.
+record Pc round=0 at=0 passed=0 busy:[int] all:[int] cores:[[number]] received=0 sent=0 down:[number] up:[number] running:[int] most=0.0 gpu:[number] cards:[[int]] nets:[int] block:bytes wide=false last_wide=0 seconds=1 looked=0
 
 fn keep_minute(values: [number], value: number)
   push(values, value)
   if length(values) > 60
     remove(values, 0)
 
-fn begin_pc(pc: Pc)
-  let now = clock()
-  pc.passed = now - pc.at
-  pc.at = now
+fn begin_pc(pc: Pc, looks: bool)
   pc.most = 0.0
   pc.round += 1
+  pc.wide = looks or pc.round <= 2 or pc.round - pc.last_wide >= 5
+  if pc.wide
+    let now = clock()
+    pc.passed = now - pc.at
+    pc.at = now
+    pc.seconds = pc.round - pc.last_wide
+    pc.last_wide = pc.round
+
+fn keep_wide(pc: Pc, values: [number], value: number)
+  for i in 0..pc.seconds
+    keep_minute(values, value)
 
 fn core_seen(pc: Pc, which: int, busy: int, all: int)
   if which >= length(pc.busy)
@@ -31,8 +43,8 @@ fn core_seen(pc: Pc, which: int, busy: int, all: int)
 # Bytes since the start of the PC. They can go back when a network card is taken out.
 fn network_seen(pc: Pc, received: int, sent: int)
   if pc.round > 1 and pc.passed > 0
-    keep_minute(pc.down, number(max(0, received - pc.received) * 1000000 // pc.passed))
-    keep_minute(pc.up, number(max(0, sent - pc.sent) * 1000000 // pc.passed))
+    keep_wide(pc, pc.down, number(max(0, received - pc.received) * 1000000 // pc.passed))
+    keep_wide(pc, pc.up, number(max(0, sent - pc.sent) * 1000000 // pc.passed))
   pc.received = received
   pc.sent = sent
 
@@ -46,8 +58,8 @@ fn card_seen(pc: Pc, which: int, running: int)
   pc.running[which] = running
 
 fn end_pc(pc: Pc)
-  if length(pc.running) > 0 and pc.round > 1
-    keep_minute(pc.gpu, pc.most)
+  if pc.wide and length(pc.running) > 0 and pc.round > 1
+    keep_wide(pc, pc.gpu, pc.most)
 
 fn last_of(values: [number]) -> number
   if length(values) == 0

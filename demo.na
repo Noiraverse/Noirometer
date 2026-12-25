@@ -39,7 +39,7 @@ fn read_demo(r: Reader)
   r.memory = 11811160064 + int(sin(number(r.round) * 0.12) * 900000000.0)
 
 fn demo_pc(pc: Pc)
-  begin_pc(pc)
+  begin_pc(pc, true)
   pc.passed = 1000000
   if length(pc.cores) == 0
     for i in 0..16

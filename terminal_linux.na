@@ -1,0 +1,79 @@
+# The terminal on Linux: its size, its keys, and writing to it.
+library "libc.so.6"
+  fn terminal_state(file: int32, into: bytes) -> int32 = "tcgetattr"
+  fn change_terminal(file: int32, when: int32, state: bytes) -> int32 = "tcsetattr"
+  fn control(file: int32, what: int, into: bytes) -> int32 = "ioctl"
+  fn wait_for(files: bytes, count: int, longest: int32) -> int32 = "poll"
+  fn read_some(file: int32, into: bytes, room: int) -> int = "read"
+  fn write_some(file: int32, what: text, size: int) -> int = "write"
+  fn hold_signals(how: int32, which: bytes, before: int) -> int32 = "sigprocmask"
+  fn signal_file(file: int32, which: bytes, flags: int32) -> int32 = "signalfd"
+
+# `before` is how the terminal was, to put it back. `signals` is a file that gets a word when the terminal changes its size, or
+# when somebody asks this program to end.
+record LinuxTerminal before:bytes signals=-1 room:bytes files:bytes
+
+fn open_linux_terminal(t: LinuxTerminal) -> bool
+  t.before = bytes(64)
+  if terminal_state(0, t.before) != 0
+    return false
+  let state = bytes(64)
+  terminal_state(0, state)
+  # No line at a time, no echo, no signals from keys, and no stopping with Ctrl+S.
+  put_int32(state, 0, bit_and(get_int32(state, 0), bit_xor(4294967295, 1024 + 256)))
+  put_int32(state, 12, bit_and(get_int32(state, 12), bit_xor(4294967295, 2 + 8 + 1 + 32768)))
+  put_byte(state, 17 + 6, 1)
+  put_byte(state, 17 + 5, 0)
+  change_terminal(0, 0, state)
+  let which = bytes(128)
+  # 1 hang up, 2 interrupt, 15 end and 28 a new size.
+  put_int32(which, 0, bit_or(bit_or(1, 2), bit_or(shift_left(1, 14), shift_left(1, 27))))
+  hold_signals(0, which, 0)
+  t.signals = signal_file(-1, which, 524288)
+  t.room = bytes(4096)
+  t.files = bytes(16)
+  put_int32(t.files, 0, 0)
+  put_int32(t.files, 4, 1)
+  put_int32(t.files, 8, t.signals)
+  put_int32(t.files, 12, 1)
+  return true
+
+fn close_linux_terminal(t: LinuxTerminal)
+  change_terminal(0, 0, t.before)
+
+fn linux_terminal_size() -> [int]
+  let size = bytes(8)
+  if control(1, 21523, size) != 0
+    return [80, 24]
+  let both = get_int32(size, 0)
+  return [bit_and(shift_right(both, 16), 65535), bit_and(both, 65535)]
+
+# Waits up to so many milliseconds, and gives the bytes that came. A -1 among them means: end now.
+fn linux_keys(t: LinuxTerminal, longest: int) -> [int]
+  let out: [int] = []
+  if wait_for(t.files, 2, longest) <= 0
+    return out
+  let first = shift_right(get_int32(t.files, 4), 16)
+  let second = shift_right(get_int32(t.files, 12), 16)
+  if bit_and(second, 1) == 1 and read_some(t.signals, t.room, 128) == 128
+    if get_int32(t.room, 0) != 28
+      push(out, -1)
+  if bit_and(first, 1) == 1
+    let count = read_some(0, t.room, 4096)
+    if count <= 0
+      push(out, -1)
+    for i in 0..max(0, count)
+      push(out, get_byte(t.room, i))
+  else if first != 0
+    push(out, -1)
+  return out
+
+fn send_linux(what: text)
+  let rest = what
+  while length(rest) > 0
+    let sent = write_some(1, rest, length(rest))
+    if sent <= 0
+      return
+    if sent == length(rest)
+      return
+    rest = slice(rest, sent, length(rest))

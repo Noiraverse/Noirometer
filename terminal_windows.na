@@ -1,0 +1,84 @@
+# The terminal on Windows: its size, its keys, and writing to it.
+use windows
+
+library "kernel32.dll"
+  fn standard(which: int32) -> int = "GetStdHandle"
+  fn console_mode(file: int, into: bytes) -> int32 = "GetConsoleMode"
+  fn change_console(file: int, mode: int32) -> int32 = "SetConsoleMode"
+  fn letters_out(page: int32) -> int32 = "SetConsoleOutputCP"
+  fn letters_now() -> int32 = "GetConsoleOutputCP"
+  fn console_size(file: int, into: bytes) -> int32 = "GetConsoleScreenBufferInfo"
+  fn wait_for_one(file: int, longest: int32) -> int32 = "WaitForSingleObject"
+  fn read_events(file: int, into: bytes, count: int32, got: bytes) -> int32 = "ReadConsoleInputW"
+  fn write_file_to(file: int, what: text, size: int32, sent: bytes, none_of_it: int) -> int32 = "WriteFile"
+
+record WindowsTerminal input=0 output=0 before_in=0 before_out=0 page=0 room:bytes half=0
+
+fn open_windows_terminal(t: WindowsTerminal) -> bool
+  t.input = standard(-10)
+  t.output = standard(-11)
+  let mode = bytes(4)
+  if console_mode(t.input, mode) == 0
+    return false
+  t.before_in = get_int32(mode, 0)
+  if console_mode(t.output, mode) == 0
+    return false
+  t.before_out = get_int32(mode, 0)
+  t.page = letters_now()
+  # Keys come as the same bytes as on Linux (512), and new sizes come too (8). Marking text with the mouse is off (128).
+  if change_console(t.input, 512 + 8 + 128) == 0
+    return false
+  # 4 understands colors and places, and 8 doesn't begin a new line by itself.
+  if change_console(t.output, 1 + 2 + 4 + 8) == 0
+    change_console(t.input, t.before_in)
+    return false
+  letters_out(65001)
+  t.room = bytes(20 * 128)
+  return true
+
+fn close_windows_terminal(t: WindowsTerminal)
+  change_console(t.input, t.before_in)
+  change_console(t.output, t.before_out)
+  letters_out(t.page)
+
+fn short_at(block: bytes, at: int) -> int
+  let value = get_byte(block, at) + get_byte(block, at + 1) * 256
+  if value >= 32768
+    return value - 65536
+  return value
+
+fn windows_terminal_size(t: WindowsTerminal) -> [int]
+  let info = bytes(24)
+  if console_size(t.output, info) == 0
+    return [80, 24]
+  return [short_at(info, 14) - short_at(info, 10) + 1, short_at(info, 16) - short_at(info, 12) + 1]
+
+fn windows_keys(t: WindowsTerminal, longest: int) -> [int]
+  let out: [int] = []
+  let wait = wait_for_one(t.input, longest)
+  if wait == 258
+    return out
+  let got = bytes(4)
+  if wait != 0 or read_events(t.input, t.room, 128, got) == 0
+    return [-1]
+  for i in 0..get_int32(got, 0)
+    let at = i * 20
+    if short_at(t.room, at) != 1 or get_int32(t.room, at + 4) == 0
+      continue
+    let c = get_byte(t.room, at + 14) + get_byte(t.room, at + 15) * 256
+    if c == 0
+      continue
+    # Rare letters come as two halves.
+    if c >= 55296 and c < 56320
+      t.half = c
+      continue
+    if c >= 56320 and c < 57344
+      if t.half == 0
+        continue
+      c = 65536 + (t.half - 55296) * 1024 + c - 56320
+    t.half = 0
+    push_letter(out, c)
+  return out
+
+fn send_windows(t: WindowsTerminal, what: text)
+  write_file_to(t.output, what, length(what), bytes(4), 0)

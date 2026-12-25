@@ -1,0 +1,519 @@
+# Noirometer in a terminal, with the same list as in the window. It needs neither Noice nor SDL3.
+use programs
+use windows
+use linux
+use demo
+use pc
+use words
+use acts
+use terminal_linux
+use terminal_windows
+
+# Orders to the terminal begin with Escape. Noira has no sign for it in a text, so they are written with a tab here, and
+# `send` changes that. Texts from outside go through `fit`, which leaves no tab in them.
+const plain = "\t[0m"
+const quiet = "\t[38;5;245m"
+const warm = "\t[38;5;215m"
+const hot = "\t[38;5;203m"
+const cool = "\t[38;5;110m"
+const strong = "\t[1m"
+
+# `shown` is what stands on the screen, a text for each line, so that only what changed is sent. `keys` are bytes that aren't
+# a whole key yet.
+record Screen linux:LinuxTerminal windows:WindowsTerminal w=80 h=24 shown:[text] keys:[int]
+
+# `chosen` is the row, and `mark` the name or number of the program in it, because the rows change their places.
+record View demo=false processes=false sort=2 down=true search="" typing=false chosen=0 mark="" top=0 list_at=0 list_high=1 name_wide=20 rows:[Row] loads:[number] memories:[number] doomed:[int] name="" facts:[text] said="" ends=false
+
+fn main()
+  let v = View(demo=contains(args(), "--demo"))
+  let s = Screen()
+  s.linux = LinuxTerminal()
+  s.windows = WindowsTerminal()
+  if not open_screen(s)
+    print_error("Noirometer needs a terminal here. For a window, start `noirometer`.")
+    exit(1)
+  let r = Reader()
+  let pc = Pc()
+  let next = clock()
+  if v.demo
+    for i in 0..200
+      read_all(v, r, pc)
+  while not v.ends
+    let now = clock()
+    if now >= next
+      read_all(v, r, pc)
+      # After a long pause, such as a PC that slept, it doesn't catch up.
+      next = max(next + 1000000, now + 500000)
+    draw(s, v, r, pc)
+    for c in keys_of(s, max(0, (next - clock() + 999) // 1000))
+      push(s.keys, c)
+    if contains(s.keys, -1)
+      break
+    while length(s.keys) > 0 and not v.ends
+      if not take_key(s, v, r)
+        break
+  close_screen(s)
+
+# The screen
+
+fn open_screen(s: Screen) -> bool
+  if platform() == "windows"
+    if s.windows
+      if not open_windows_terminal(s.windows)
+        return false
+  else if s.linux
+    if not open_linux_terminal(s.linux)
+      return false
+  # A screen of its own, no cursor, and the mouse.
+  send(s, "\t[?1049h\t[?25l\t[?1000h\t[?1006h")
+  return true
+
+fn close_screen(s: Screen)
+  send(s, "\t[?1006l\t[?1000l\t[?25h\t[?1049l")
+  if platform() == "windows"
+    if s.windows
+      close_windows_terminal(s.windows)
+  else if s.linux
+    close_linux_terminal(s.linux)
+
+fn send(s: Screen, orders: text)
+  let what = replace(orders, "\t", from_bytes([27]))
+  if platform() == "windows"
+    if s.windows
+      send_windows(s.windows, what)
+  else
+    send_linux(what)
+
+fn keys_of(s: Screen, longest: int) -> [int]
+  if platform() == "windows"
+    if s.windows
+      return windows_keys(s.windows, longest)
+  else if s.linux
+    return linux_keys(s.linux, longest)
+  return []
+
+fn size_of(s: Screen) -> [int]
+  if platform() == "windows"
+    if s.windows
+      return windows_terminal_size(s.windows)
+  else
+    return linux_terminal_size()
+  return [80, 24]
+
+# Every line is one column shorter than the terminal, so none begins a new one, and each covers all of the one before it.
+fn show_lines(s: Screen, lines: [text])
+  let out = ""
+  for i, line in lines
+    if i >= length(s.shown)
+      push(s.shown, "")
+    else if s.shown[i] == line
+      continue
+    s.shown[i] = line
+    out += f"\t[{i + 1};1H{line}{plain}"
+  if out != ""
+    # The terminal shows all of it at once, when it knows this order.
+    send(s, "\t[?2026h" + out + "\t[?2026l")
+
+# The list
+
+fn read_all(v: View, r: Reader, pc: Pc)
+  if v.demo
+    read_demo(r)
+    demo_pc(pc)
+  else if platform() == "windows"
+    read_windows(r) else problem
+      v.said = problem.message
+      return
+    read_windows_pc(pc, false)
+  else
+    read_linux(r) else problem
+      v.said = problem.message
+      return
+    read_linux_pc(pc, false) else problem
+      v.said = problem.message
+  keep(v.loads, r.load)
+  keep(v.memories, 100.0 * number(r.memory // 1048576) / number(max(1, r.memory_all // 1048576)))
+  fill(v, r)
+
+# As many seconds as a wide terminal has columns.
+fn keep(values: [number], value: number)
+  push(values, value)
+  if length(values) > 400
+    remove(values, 0)
+
+fn fill(v: View, r: Reader)
+  let rows = rows_of(r, v.search, not v.processes)
+  if v.sort == 0
+    sort(rows, by=name)
+  else if v.sort == 1
+    sort(rows, by=load)
+  else if v.sort == 2
+    sort(rows, by=memory)
+  else if v.sort == 3
+    sort(rows, by=speed)
+  else if v.processes
+    sort(rows, by=id)
+  else
+    sort(rows, by=count)
+  if v.down
+    reverse(rows)
+  v.rows = rows
+  if v.mark != ""
+    for i, row in v.rows
+      if mark_of(v, row) == v.mark
+        v.chosen = i
+        break
+  choose(v, v.chosen)
+
+fn mark_of(v: View, row: Row) -> text
+  if v.processes
+    return text(row.id)
+  return row.name
+
+fn choose(v: View, which: int)
+  v.chosen = clamp(which, 0, max(0, length(v.rows) - 1))
+  if length(v.rows) > 0 and v.mark != ""
+    v.mark = mark_of(v, v.rows[v.chosen])
+  if v.chosen < v.top
+    v.top = v.chosen
+  if v.chosen >= v.top + v.list_high
+    v.top = v.chosen - v.list_high + 1
+  v.top = clamp(v.top, 0, max(0, length(v.rows) - v.list_high))
+
+# The keys
+
+# Moves to another row. From then on the choice goes with the program and not with the place.
+fn move_to(v: View, which: int)
+  v.mark = "?"
+  v.said = ""
+  choose(v, which)
+
+# Takes one key from what came. False when it isn't complete yet.
+fn take_key(s: Screen, v: View, r: Reader) -> bool
+  let c = s.keys[0]
+  let code = ""
+  let size = 1
+  if c == 27 and length(s.keys) > 1 and (s.keys[1] == 91 or s.keys[1] == 79)
+    size = 2
+    # Numbers and signs, and a letter or ~ at the end.
+    while size < length(s.keys) and (s.keys[size] < 64 or size == 2 and s.keys[size] == 91)
+      size += 1
+    if size >= length(s.keys)
+      if size < 40
+        return false
+      clear(s.keys)
+      return true
+    size += 1
+    code = from_bytes(slice(s.keys, 2, size))
+  let taken = slice(s.keys, 0, size)
+  s.keys = slice(s.keys, size, length(s.keys))
+  if starts_with(code, "<")
+    take_mouse(v, r, code)
+    return true
+  if length(v.doomed) > 0
+    if c == 121 or c == 89
+      end_them(v, r)
+    clear(v.doomed)
+    return true
+  if length(v.facts) > 0
+    clear(v.facts)
+    return true
+  if code == "A"
+    move_to(v, v.chosen - 1)
+  else if code == "B"
+    move_to(v, v.chosen + 1)
+  else if code == "5~"
+    move_to(v, v.chosen - v.list_high)
+  else if code == "6~"
+    move_to(v, v.chosen + v.list_high)
+  else if code == "H" or code == "1~"
+    move_to(v, 0)
+  else if code == "F" or code == "4~"
+    move_to(v, length(v.rows) - 1)
+  else if code == "C"
+    sort_by(v, r, (v.sort + 1) % 5)
+  else if code == "D"
+    sort_by(v, r, (v.sort + 4) % 5)
+  else if code == "3~"
+    ask_to_end(v, r)
+  else if code != ""
+    return true
+  else if c == 3
+    v.ends = true
+  else if c == 13 or c == 10
+    if v.typing
+      v.typing = false
+    else
+      look_at(v, r)
+  else if c == 27
+    v.typing = false
+    find_these(v, r, "")
+  else if v.typing
+    type_key(v, r, taken, s)
+  else
+    let key = lower(from_bytes(taken))
+    if key == "q"
+      v.ends = true
+    else if key == "/" or key == "f"
+      v.typing = true
+    else if key == "p"
+      v.processes = not v.processes
+      v.mark = ""
+      v.top = 0
+      v.chosen = 0
+      fill(v, r)
+    else if key == "r"
+      v.down = not v.down
+      fill(v, r)
+    else if key == "k"
+      ask_to_end(v, r)
+    else if c >= 49 and c <= 53
+      sort_by(v, r, c - 49)
+  return true
+
+fn type_key(v: View, r: Reader, taken: [int], s: Screen)
+  let c = taken[0]
+  if c == 127 or c == 8
+    let end = length(v.search) - 1
+    while end > 0 and v.search[end] >= 128 and v.search[end] < 192
+      end -= 1
+    find_these(v, r, slice(v.search, 0, max(0, end)))
+    return
+  if c < 32
+    return
+  # A letter such as é has several bytes.
+  while length(s.keys) > 0
+    if s.keys[0] < 128 or s.keys[0] >= 192
+      break
+    push(taken, s.keys[0])
+    remove(s.keys, 0)
+  find_these(v, r, v.search + from_bytes(taken))
+
+fn find_these(v: View, r: Reader, what: text)
+  v.search = what
+  v.mark = ""
+  v.top = 0
+  v.chosen = 0
+  fill(v, r)
+
+fn sort_by(v: View, r: Reader, column: int)
+  if column == v.sort
+    v.down = not v.down
+  else
+    v.sort = column
+    v.down = column > 0
+  if v.mark == ""
+    v.top = 0
+    v.chosen = 0
+  fill(v, r)
+
+# A button, a column and a line, as in "<0;12;5M".
+fn take_mouse(v: View, r: Reader, code: text)
+  let parts = split(slice(code, 1, length(code) - 1), ";")
+  if length(parts) != 3 or not ends_with(code, "M")
+    return
+  let button = int(parts[0]) else -1
+  let x = int(parts[1]) else 0
+  let y = int(parts[2]) else 0
+  if length(v.doomed) > 0 or length(v.facts) > 0
+    clear(v.doomed)
+    clear(v.facts)
+  else if button == 64
+    move_to(v, v.chosen - 3)
+  else if button == 65
+    move_to(v, v.chosen + 3)
+  else if button == 0 and y - 1 == v.list_at - 1
+    sort_by(v, r, column_at(v, x - 1))
+  else if button == 0 and y - 1 >= v.list_at and y - 1 < v.list_at + v.list_high and v.top + y - 1 - v.list_at < length(v.rows)
+    move_to(v, v.top + y - 1 - v.list_at)
+
+# What it does with a program
+
+fn chosen_program(v: View, r: Reader) -> Program?
+  if v.chosen < length(v.rows)
+    return get(r.known, v.rows[v.chosen].id, none)
+  return none
+
+fn ask_to_end(v: View, r: Reader)
+  if v.chosen >= length(v.rows)
+    return
+  let row = v.rows[v.chosen]
+  v.name = row.name
+  v.doomed = [row.id]
+  if not v.processes
+    v.doomed = programs_named(r, row.name)
+
+fn end_them(v: View, r: Reader)
+  if v.demo
+    v.said = "Nothing ends here, because this PC is made up"
+    return
+  v.said = f"{v.name} has ended"
+  for id in v.doomed
+    let p = get(r.known, id, none)
+    if p
+      let why = end_program(p)
+      if why != ""
+        v.said = why
+
+fn look_at(v: View, r: Reader)
+  let p = chosen_program(v, r)
+  if p
+    v.facts = lines(f"{p.name}\n{facts_of(v.demo, p)}")
+
+# Drawing
+
+const steps = " ▁▂▃▄▅▆▇█"
+
+# One step of the bars, from 0 for nothing to 8 for a full one.
+fn bar(level: int) -> text
+  if level <= 0
+    return " "
+  let at = 1 + (min(level, 8) - 1) * 3
+  return slice(steps, at, at + 3)
+
+# One line of a chart that is `high` lines high. Line 0 is the one at the top.
+fn chart_line(values: [number], wide: int, high: int, line: int) -> text
+  let out = spaces(wide - length(values))
+  for i in max(0, length(values) - wide)..length(values)
+    let level = max(1, int(round(values[i] / 100.0 * number(high * 8))))
+    out += bar(level - (high - 1 - line) * 8)
+  return out
+
+fn color_for(load: number) -> text
+  if load >= 25.0
+    return hot
+  if load >= 1.0
+    return warm
+  return quiet
+
+# The other columns are 10, 10, 11 and 9 wide.
+fn column_at(v: View, x: int) -> int
+  if x < v.name_wide + 1
+    return 0
+  let rest = x - v.name_wide - 1
+  if rest < 10
+    return 1
+  if rest < 20
+    return 2
+  if rest < 31
+    return 3
+  return 4
+
+fn head(v: View, which: int, name: text, wide: int) -> text
+  let sign = ""
+  if which == v.sort and v.down
+    sign = "▾"
+  else if which == v.sort
+    sign = "▴"
+  let color = quiet
+  if which == v.sort
+    color = plain
+  if which == 0
+    return color + fit(sign + name, wide, false)
+  return color + fit(sign + name, wide, true)
+
+fn draw(s: Screen, v: View, r: Reader, pc: Pc)
+  let size = size_of(s)
+  if size[0] != s.w or size[1] != s.h
+    s.w = size[0]
+    s.h = size[1]
+    clear(s.shown)
+    send(s, "\t[2J")
+  let w = max(20, s.w)
+  let out: [text] = []
+  if s.w < 60 or s.h < 8
+    push(out, fit("Noirometer needs 60 columns and 8 lines", s.w, false))
+    show_lines(s, out)
+    return
+  let half = (w - 5) // 2
+  let other = w - 5 - half
+  let load = fit(f"{tenths(r.load)}% of {r.cores} cores", half - 10, true)
+  let memory = fit(f"{size_text(r.memory)} of {size_text(r.memory_all)}", other - 7, true)
+  push(out, f" {strong}Processor{plain} {load}   {strong}Memory{plain} {memory}")
+  let high = clamp((s.h - 8) // 4, 0, 10)
+  for i in 0..high
+    push(out, f" {warm}{chart_line(v.loads, half, high, i)}{plain}   {cool}{chart_line(v.memories, other, high, i)}")
+  push(out, core_line(r, pc, w))
+  let name_wide = w - 42
+  v.name_wide = name_wide
+  let last = "Running"
+  if v.processes
+    last = "Number"
+  push(out, " " + head(v, 0, "Program", name_wide) + head(v, 1, "Processor", 10) + head(v, 2, "Memory", 10) + head(v, 3, "Disk", 11) + head(v, 4, last, 9))
+  v.list_at = length(out)
+  v.list_high = s.h - v.list_at - 1
+  choose(v, v.chosen)
+  for i in v.top..v.top + v.list_high
+    if i >= length(v.rows)
+      push(out, spaces(w - 1))
+    else
+      push(out, row_line(v, v.rows[i], i == v.chosen, name_wide))
+  push(out, last_line(v, r, w))
+  if length(v.facts) > 0
+    show_facts(v, out, w)
+  show_lines(s, out)
+
+fn core_line(r: Reader, pc: Pc, w: int) -> text
+  let right = f"Disk {size_text(r.speed)}/s   Received {size_text(int(last_of(pc.down)))}/s   Sent {size_text(int(last_of(pc.up)))}/s"
+  let left = f" {quiet}Cores {warm}"
+  let used = 7
+  for core in pc.cores
+    if used + length(right) + 4 > w
+      break
+    left += bar(max(1, int(round(last_of(core) * 0.08))))
+    used += 1
+  return left + quiet + fit(right, w - used - 1, true)
+
+fn row_line(v: View, row: Row, chosen: bool, name_wide: int) -> text
+  let speed = ""
+  if row.speed > 0
+    speed = size_text(row.speed) + "/s"
+  let last = text(row.count)
+  if v.processes
+    last = text(row.id)
+  let load = fit(tenths(row.load) + "%", 10, true)
+  let rest = fit(size_text(row.memory), 10, true) + fit(speed, 11, true) + fit(last, 9, true)
+  if chosen
+    # The colors of the terminal, the other way round.
+    return f"\t[7m {fit(row.name, name_wide, false)}{load}{rest}"
+  return f" {fit(row.name, name_wide, false)}{color_for(row.load)}{load}{quiet}{rest}"
+
+fn last_line(v: View, r: Reader, w: int) -> text
+  if length(v.doomed) > 1
+    return f"{hot} {fit(f"End all {length(v.doomed)} processes of {v.name}? What isn't saved is lost. y: end, any other key: no", w - 1, false)}"
+  if length(v.doomed) == 1
+    return f"{hot} {fit(f"End {v.name}? What isn't saved is lost. y: end, any other key: no", w - 1, false)}"
+  if v.typing
+    return f" {fit(f"Find: {v.search}_   (chat, music finds both)", w - 1, false)}"
+  let left = "/ find  1-5 sort  p processes  Enter details  k end  q quit"
+  if v.said != ""
+    left = v.said
+  else if v.search != ""
+    left = f"Found with {v.search}. Esc shows all"
+  let right = f"{length(r.known)} processes, {r.threads} threads"
+  let room = w - 4 - length(right)
+  return f" {quiet}{fit(left, room, false)}  {right}"
+
+# Over the lines of the list, from its top on.
+fn show_facts(v: View, out: [text], w: int)
+  let at = v.list_at
+  for i, fact in v.facts
+    let rest = fact
+    while true
+      if at >= length(out) - 1
+        return
+      # Long ones, such as a command, go on in the next line.
+      let part = fit(rest, w - 4, false)
+      let color = plain
+      if i == 0
+        color = strong
+      out[at] = f"   {color}{part}"
+      at += 1
+      let taken = length(trim(part))
+      if length(rest) <= taken or taken == 0
+        break
+      rest = slice(rest, taken, length(rest))
+  while at < length(out) - 1
+    out[at] = spaces(w - 1)
+    at += 1

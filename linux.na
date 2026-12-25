@@ -107,8 +107,8 @@ fn linux_age(p: Program) -> int
   let up = number(split(source)[0]) else 0.0
   return int(up) - p.born // max(1, ticks_of(2))
 
-fn read_linux_pc(pc: Pc) or mistake
-  begin_pc(pc)
+fn read_linux_pc(pc: Pc, looks: bool) or mistake
+  begin_pc(pc, looks)
   for line in lines(try read_file("/proc/stat"))
     if starts_with(line, "cpu") and not starts_with(line, "cpu ")
       let parts = split(line)
@@ -118,6 +118,8 @@ fn read_linux_pc(pc: Pc) or mistake
       let still = int(parts[4]) else 0
       let waits = int(parts[5]) else 0
       core_seen(pc, length_before(pc, parts[0]), all - still - waits, all)
+  if not pc.wide
+    return
   let received = 0
   let sent = 0
   for line in lines(try read_file("/proc/net/dev"))

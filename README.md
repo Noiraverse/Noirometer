@@ -25,6 +25,8 @@ Everything in these pictures is made up. `noirometer --demo` shows the same.
 - Draws the last minute of processor, memory, and reading and writing
 - Has a page with charts for each core, the network and the graphics card. On Linux, the last one only comes with an AMD card
 
+There is also a small version for the terminal, with the list, sorting, search, ending a program and the charts. It works on Linux and hasn't been tried on Windows yet.
+
 [docs/goals.md](docs/goals.md) has the numbers we want to reach, and the other task managers we compare with.
 
 ## Build it
@@ -36,6 +38,8 @@ You need Noira 0.3.1, Noice 0.0.249 and SDL3.
 3. `noira build main.na --window --out noirometer.exe`
 4. Put `SDL3.dll` beside it. On Linux that's `libSDL3.so.0`.
 
+The terminal version needs neither Noice nor SDL3: `noira build terminal.na --out noirometer-terminal`
+
 `noira test tests.na` runs the tests. `noirometer --measure` works for 35 seconds, prints how much processor time the app itself needs and for what, and closes.
 
 ## What is here
@@ -46,6 +50,8 @@ You need Noira 0.3.1, Noice 0.0.249 and SDL3.
 | `programs.na` | The list: adding up, sorting out, searching |
 | `windows.na`, `linux.na` | What asks the system |
 | `pc.na`, `charts.na` | Each core, the network and the graphics card, and their charts |
+| `terminal.na` | Noirometer in a terminal. `terminal_linux.na` and `terminal_windows.na` read its keys, and `words.na` has its texts |
+| `acts.na` | Ending a program, and asking about it |
 | `demo.na` | The made-up programs |
 | `measure.na` | Counts the app's own processor time |
 | [reader/](reader) | The first test: reading the list from Windows, in Noira and in Rust |

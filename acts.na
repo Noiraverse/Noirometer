@@ -1,0 +1,54 @@
+# What can be done with one program and asked about it, the same for the window and the terminal.
+use programs
+use windows
+use linux
+use words
+
+fn end_program(p: Program) -> text
+  if platform() == "windows"
+    return end_windows(p)
+  return end_linux(p)
+
+fn path_of_program(demo: bool, p: Program) -> text
+  if demo
+    return f"C:\\Program Files\\Made up\\{p.name}"
+  if platform() == "windows"
+    return windows_path(p)
+  return linux_path(p)
+
+fn open_folder_of(p: Program) -> bool
+  if platform() == "windows"
+    return open_windows_folder(p)
+  return open_linux_folder(p)
+
+fn age_of(demo: bool, p: Program) -> int
+  if demo
+    return p.id * 37
+  if platform() == "windows"
+    return windows_age(p)
+  return linux_age(p)
+
+# What the system says about one program, a line for each. What it doesn't say is left out.
+fn facts_of(demo: bool, p: Program) -> text
+  let path = path_of_program(demo, p)
+  let user = "somebody"
+  let command = f"\"{path}\" --open"
+  if not demo and platform() == "windows"
+    user = windows_user(p)
+    command = windows_command(p)
+  else if not demo
+    user = linux_user(p)
+    command = linux_command(p)
+  let out = f"Number {p.id}, {p.threads} threads, {size_text(p.memory)}\nRunning for {time_text(age_of(demo, p))}"
+  if user != ""
+    out += f"\nStarted by {user}"
+  if path != ""
+    out += f"\nFile: {path}"
+  if length(command) > 600
+    let end = 600
+    while end > 0 and command[end] >= 128 and command[end] < 192
+      end -= 1
+    command = slice(command, 0, end) + "..."
+  if command != ""
+    out += f"\nCommand: {command}"
+  return out

@@ -6,6 +6,7 @@ use linux
 use demo
 use pc
 use charts
+use acts
 use measure
 
 const warm = 15774805
@@ -27,33 +28,9 @@ fn read_whole(app: App, pc: Pc) or mistake
   if app.demo
     demo_pc(pc)
   else if platform() == "windows"
-    read_windows_pc(pc)
+    read_windows_pc(pc, app.view == 2)
   else
-    try read_linux_pc(pc)
-
-fn end_program(p: Program) -> text
-  if platform() == "windows"
-    return end_windows(p)
-  return end_linux(p)
-
-fn path_of_program(app: App, p: Program) -> text
-  if app.demo
-    return f"C:\\Program Files\\Made up\\{p.name}"
-  if platform() == "windows"
-    return windows_path(p)
-  return linux_path(p)
-
-fn open_folder_of(p: Program) -> bool
-  if platform() == "windows"
-    return open_windows_folder(p)
-  return open_linux_folder(p)
-
-fn age_of(app: App, p: Program) -> int
-  if app.demo
-    return p.id * 37
-  if platform() == "windows"
-    return windows_age(p)
-  return linux_age(p)
+    try read_linux_pc(pc, app.view == 2)
 
 fn main()
   let app = App(demo=contains(args(), "--demo"))
@@ -270,7 +247,7 @@ fn do_with(app: App, r: Reader, row: Row, what: int)
     app.said = ""
     if what == 1
       app.title = p.name
-      app.facts = facts_of(app, p)
+      app.facts = facts_of(app.demo, p)
       if app.view == 0 and row.count > 1
         app.facts = f"One of {row.count} processes. The page Processes has them all.\n" + app.facts
     else if what == 2
@@ -279,36 +256,11 @@ fn do_with(app: App, r: Reader, row: Row, what: int)
     else if what == 3
       noice.copy_text(p.name)
     else
-      let path = path_of_program(app, p)
+      let path = path_of_program(app.demo, p)
       if path == ""
         app.said = f"The system doesn't say where {p.name} is."
       else
         noice.copy_text(path)
-
-# What the system says about one program, a line for each. What it doesn't say is left out.
-fn facts_of(app: App, p: Program) -> text
-  let path = path_of_program(app, p)
-  let user = "somebody"
-  let command = f"\"{path}\" --open"
-  if not app.demo and platform() == "windows"
-    user = windows_user(p)
-    command = windows_command(p)
-  else if not app.demo
-    user = linux_user(p)
-    command = linux_command(p)
-  let out = f"Number {p.id}, {p.threads} threads, {noice.format_size(p.memory)}\nRunning for {time_text(age_of(app, p))}"
-  if user != ""
-    out += f"\nStarted by {user}"
-  if path != ""
-    out += f"\nFile: {path}"
-  if length(command) > 600
-    let end = 600
-    while end > 0 and command[end] >= 128 and command[end] < 192
-      end -= 1
-    command = slice(command, 0, end) + "..."
-  if command != ""
-    out += f"\nCommand: {command}"
-  return out
 
 # Where the chosen program is and how long it has been running. The path is only asked for once.
 fn details(ui: noice.Ui, app: App, r: Reader, row: Row) -> text
@@ -316,8 +268,8 @@ fn details(ui: noice.Ui, app: App, r: Reader, row: Row) -> text
   if p
     if app.about != p.id
       app.about = p.id
-      app.path = path_of_program(app, p)
-    let what = f"Running for {time_text(age_of(app, p))}"
+      app.path = path_of_program(app.demo, p)
+    let what = f"Running for {time_text(age_of(app.demo, p))}"
     if app.path != ""
       # The end of a long path says more than its start.
       let path = app.path
