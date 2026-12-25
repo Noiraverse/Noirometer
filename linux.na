@@ -3,6 +3,9 @@ use programs
 use pc
 
 library "libc.so.6"
+  fn open_file(path: text, flags: int32) -> int32 = "open"
+  fn read_file_into(file: int32, into: bytes, room: int) -> int = "read"
+  fn close_file(file: int32) -> int32 = "close"
   fn page_size() -> int32 = "getpagesize"
   fn read_link(path: text, into: bytes, room: int) -> int = "readlink"
   fn ticks_of(what: int32) -> int = "sysconf"
@@ -20,6 +23,49 @@ fn name_end(stat: text) -> int
   while i > 0 and stat[i] != 41
     i -= 1
   return i
+
+# How many bytes of the file came, or 0 when it isn't there. This is quicker than a text for each of many small files.
+fn read_whole_file(path: text, room: bytes) -> int
+  let file = open_file(path, 524288)
+  if file < 0
+    return 0
+  let size = read_file_into(file, room, length(room))
+  close_file(file)
+  return max(0, size)
+
+# All numbers from there on, with a space between them. Those below 0 come without their sign, and none that counts here is.
+fn numbers_after(block: bytes, from: int, size: int, out: [int])
+  let value = -1
+  for i in from..size
+    let c = get_byte(block, i)
+    if c >= 48 and c <= 57
+      value = max(0, value) * 10 + c - 48
+    else if value >= 0
+      push(out, value)
+      value = -1
+      # The rest isn't needed.
+      if length(out) > 20
+        return
+  if value >= 0
+    push(out, value)
+
+# The name in /proc/ID/stat stands in brackets, and `end` is the last one.
+fn name_in(block: bytes, end: int) -> text
+  let start = 0
+  while start < end and get_byte(block, start) != 40
+    start += 1
+  let letters: [int] = []
+  for i in start + 1..end
+    push(letters, get_byte(block, i))
+  return from_bytes(letters)
+
+# What it read from the disk and wrote to it, in one pass.
+fn moved_in(io: text) -> int
+  let out = 0
+  for line in lines(io)
+    if starts_with(line, "read_bytes:") or starts_with(line, "write_bytes:")
+      out += int(split(line)[1]) else 0
+  return out
 
 fn read_linux(r: Reader) or mistake
   let cores = 0
@@ -41,29 +87,41 @@ fn read_linux(r: Reader) or mistake
     r.load = clamp(100.0 * number(used - r.idle) / number(all - r.total), 0.0, 100.0)
   r.idle = used
   r.total = all
+  if length(r.block) == 0
+    r.block = bytes(4096)
   for name in try list_folder("/proc")
     let id = int(name) else
       continue
-    # It may have ended meanwhile.
-    let stat = read_file(f"/proc/{id}/stat") else
+    let size = read_whole_file(f"/proc/{id}/stat", r.block)
+    let end = size - 1
+    while end > 0 and get_byte(r.block, end) != 41
+      end -= 1
+    # It may have ended meanwhile, and Z is one that has ended already.
+    if end <= 0 or get_byte(r.block, end + 2) == 90
       continue
-    let end = name_end(stat)
-    let parts = split(slice(stat, end + 1, length(stat)))
-    # Z is one that has ended already.
-    if length(parts) < 22
+    clear(r.letters)
+    numbers_after(r.block, end + 3, size, r.letters)
+    if length(r.letters) < 21
       continue
-    if parts[0] == "Z"
-      continue
-    let born = int(parts[19]) else 0
-    let ticks = int(parts[11]) else 0
-    ticks += int(parts[12]) else 0
-    let pages = int(parts[21]) else 0
-    let threads = int(parts[17]) else 0
-    let io = read_file(f"/proc/{id}/io") else ""
-    let moved = number_after(io, "read_bytes:") + number_after(io, "write_bytes:")
-    if not known_program(r, id, born)
-      add_program(r, id, born, slice(stat, find(stat, "(") + 1, end), ticks * 100000, moved)
-    update_program(r, r.known[id], pages * page_size(), ticks * 100000, moved, threads)
+    let ticks = r.letters[10] + r.letters[11]
+    let threads = r.letters[16]
+    let born = r.letters[18]
+    let pages = r.letters[20]
+    let time = ticks * 100000
+    let moved = 0
+    let rests = false
+    let before = known_program(r, id, born)
+    if before
+      # A program that didn't work since the last round hardly read or wrote anything, so its other file stays closed. What
+      # it did move counts as soon as it works again.
+      moved = before.moved
+      rests = before.time == time
+    if not rests
+      let io = read_file(f"/proc/{id}/io") else ""
+      moved = moved_in(io)
+    if not before
+      add_program(r, id, born, name_in(r.block, end), time, moved)
+    update_program(r, r.known[id], pages * page_size(), time, moved, threads)
   end_round(r)
   let memory = try read_file("/proc/meminfo")
   r.memory_all = max(1, number_after(memory, "MemTotal:") * 1024)
