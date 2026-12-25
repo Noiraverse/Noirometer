@@ -1,15 +1,17 @@
 # Goals
 
-These are the numbers Noirometer should reach on an ordinary Windows PC with about 300 processes. None of them has been measured on Windows yet.
+These are the numbers Noirometer should reach on an ordinary Windows PC with about 300 processes.
 
-| What | Goal |
-|---|---|
-| From the click to a full list | under 200 ms |
-| Its own memory, private working set | under 20 MB |
-| Its own processor use, window open, one refresh a second | under 0.5% of one core |
-| Files to download | under 6 MB together |
+| What | Goal | Version 0.0.4 |
+|---|---|---|
+| From the start to a full list | under 200 ms | Not measured. The window is there after 110 to 144 ms (5 starts) |
+| Its own memory, private working set | under 20 MB | 17.4 MB |
+| Its own processor use, window open, one refresh a second | under 0.5% of one core | 0.62% (one run of 25 seconds) |
+| Files to download | under 6 MB together | 2.2 MB, and SDL3 comes on top |
 
-On Linux, in a small cloud machine with about 90 processes, version 0.0.4 uses 15 MB (Pss) and 0.4% of one core. That was one run of 10 seconds on a virtual screen, so it only shows that the goals are within reach.
+The PC had Windows 11, 20 cores and 313 processes. Its screen was locked during the measuring, so these numbers can change when the window is really shown. They are a first look, not a comparison with anything.
+
+On Linux, in a small cloud machine with about 90 processes, the same version uses 15 MB (Pss) and 0.4% of one core. That was one run of 10 seconds on a virtual screen.
 
 ## Other task managers
 

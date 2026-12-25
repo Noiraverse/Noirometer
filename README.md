@@ -8,7 +8,7 @@ An open-source task manager, for Windows first, made with [Noira](https://github
 
 The programs in this picture are made up. `noirometer --demo` shows the same list.
 
-**Status:** early work. The app runs on Linux, and in Wine except for ending a program: Wine lacks a Windows function we use there. It hasn't been tried on real Windows yet, and there is no download.
+**Status:** early work. The app runs on Windows 11 and on Linux, and it can end a program on both. We haven't raced it against other task managers yet, and there is no download.
 
 ## What it does
 
