@@ -2,13 +2,17 @@
 #   race.ps1 -Quick        a short trial, about 3 minutes
 #   race.ps1               the race, about 17 minutes
 #   race.ps1 -Long         more rounds and longer looks, about 45 minutes
-param([switch]$Quick, [switch]$Long, [string]$Only = "", [string]$Out = "")
+#   race.ps1 -Locked       for a PC with a locked screen, without administrator rights, about 17 minutes. No pictures and
+#                          no Windows Task Manager. Programs may draw less then, so these numbers are only a first look
+param([switch]$Quick, [switch]$Long, [switch]$Locked, [string]$Only = "", [string]$Out = "")
 $ErrorActionPreference = "Stop"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 if (-not $Out) { $Out = Join-Path $here ("results-" + (Get-Date -Format "yyyyMMdd-HHmm")) }
 $opens = 8; $rest = 20; $watch = 60; $crowdWatch = 20; $crowds = @(500, 2000)
 if ($Long) { $opens = 20; $rest = 60; $watch = 300; $crowdWatch = 60 }
 if ($Quick) { $opens = 3; $rest = 5; $watch = 10; $crowdWatch = 10; $crowds = @(500) }
+$works = 1
+if ($Locked) { $crowds = @(500); $works = 2 }
 
 # Only C# 5 here, because that's what the PowerShell of Windows understands.
 Add-Type -TypeDefinition @'
@@ -145,6 +149,7 @@ $rivals = @(
   (New-Rival "WinRust Task Manager" "$here\rivals\winrust\rtaskmgr-win32.exe" "" @("rtaskmgr-win32.exe") "built by us from its source, not installed"),
   (New-Rival "btop4win" "$env:SystemRoot\System32\conhost.exe" "`"$here\rivals\btop4win\btop4win.exe`"" @("btop4win.exe", "conhost.exe") "in the plain console of Windows, whose memory and work are counted too")
 )
+if ($Locked) { $rivals = @($rivals | Where-Object { $_.Name -notlike "Windows*" }) }
 if ($Only) { $rivals = @($rivals | Where-Object { $_.Name -like "*$Only*" }) }
 $rivals = @($rivals | Where-Object {
   $needed = if ($_.Name -eq "btop4win") { "$here\rivals\btop4win\btop4win.exe" } else { $_.File }
@@ -164,7 +169,7 @@ function Open-Rival($r) {
     if ($window -ne [IntPtr]::Zero) { $shown = $clock.Elapsed.TotalMilliseconds; break }
   }
   if ($window -eq [IntPtr]::Zero) { Close-Rival $r $window $before; throw "$($r.Name) showed no window in 15 seconds" }
-  [Race]::Front($window)
+  if (-not $Locked) { [Race]::Front($window) }
   [pscustomobject]@{ Clock = $clock; Window = $window; Shown = $shown; Before = $before }
 }
 function Close-Rival($r, $window, $before) {
@@ -189,6 +194,7 @@ function Add-Row($who, $what, $value, $unit, $front = 100) {
 }
 # Waits, looks twice a second whether the window is in front, and gives back how often it was.
 function Wait-InFront($r, $window, $seconds) {
+  if ($Locked) { Start-Sleep -Seconds $seconds; return 100 }
   $clock = [System.Diagnostics.Stopwatch]::StartNew(); $all = 0; $good = 0
   while ($clock.Elapsed.TotalSeconds -lt $seconds) {
     $all++
@@ -201,7 +207,7 @@ function Measure-Work($r, $seconds, $label) {
   for ($try = 0; $try -lt 3; $try++) {
     $o = Open-Rival $r
     try {
-      [Race]::Size($o.Window); [Race]::Front($o.Window); [void](Wait-InFront $r $o.Window $rest)
+      [Race]::Size($o.Window); if (-not $Locked) { [Race]::Front($o.Window) }; [void](Wait-InFront $r $o.Window $rest)
       $a = Get-Use $r $o.Before; $clock = [System.Diagnostics.Stopwatch]::StartNew()
       $front = Wait-InFront $r $o.Window $seconds
       $b = Get-Use $r $o.Before; $s = $clock.Elapsed.TotalSeconds
@@ -227,7 +233,7 @@ function Try-Rival($r, $what) {
 foreach ($r in $rivals) { foreach ($n in $r.Names) {
   if ($n -ne "conhost.exe" -and [Race]::Named(@($n), (New-Object 'System.Collections.Generic.HashSet[int]')).Count) { throw "$n is running already. Close it first." } } }
 $me = New-Object Security.Principal.WindowsPrincipal ([Security.Principal.WindowsIdentity]::GetCurrent())
-if (-not $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+if (-not $Locked -and -not $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
   throw "Start this as administrator. The Task Manager of Windows runs as one, and nobody else may close it." }
 [void][Race]::SetProcessDPIAware()
 $cycles = [Race]::CyclesPerSecond()
@@ -257,6 +263,12 @@ try {
   for ($i = 0; $i -le $opens; $i++) { foreach ($r in $rivals) { Try-Rival $r { for ($try = 0; $try -lt 3; $try++) {
     $o = Open-Rival $r
     try {
+      if ($Locked) {
+        $label = if ($i -eq 0) { "first " } else { "" }
+        Add-Row $r.Name ($label + "window") $o.Shown "ms"
+        Start-Sleep -Seconds 2
+        break
+      }
       $picture = if ($i -eq 0) { Join-Path $Out ($r.Name + ".bmp") } else { $null }
       $looks = [Race]::Watch($o.Window, $o.Clock, $o.Shown + 3000, $picture)
       $last = @($looks | Select-Object -Last 10 | ForEach-Object { $_.Edges } | Sort-Object)
@@ -277,7 +289,7 @@ try {
     } finally { Close-Rival $r $o.Window $o.Before }
     if ($front -ge 99) { break }
   } } } }
-  foreach ($r in $rivals) { Try-Rival $r { Measure-Work $r $watch "as it is" } }
+  for ($i = 0; $i -lt $works; $i++) { foreach ($r in $rivals) { Try-Rival $r { Measure-Work $r $watch "as it is" } } }
 
   function Read-List($label) {
     foreach ($e in "live_na.exe", "live_rs.exe", "live_rs.exe", "live_na.exe") { "$label $e $(try { & "$here\$e" 500 } catch { "failed: $_" })" | Tee-Object -Append (Join-Path $Out "reading.txt") }

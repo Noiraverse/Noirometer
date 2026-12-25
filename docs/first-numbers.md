@@ -65,6 +65,8 @@ All of them refresh once a second. That is the default of all but btop4win, whic
 
 It needs administrator rights, because Windows Task Manager runs with them. It installs nothing, only ends programs that it started, and puts back the settings of Windows Task Manager. Nobody should use the PC meanwhile. The race takes about 17 minutes, `-Quick` is a trial of about 3, and `-Long` takes about 45. A rival that fails is left out, and the others go on.
 
+`-Locked` is for a PC whose screen is locked, and needs no administrator rights. It leaves out Windows Task Manager and the pictures, and measures the size, the time until there is a window, the memory and the processor time. Programs may draw less behind a locked screen, so that is only a first look.
+
 Noirometer itself goes into `rivals/noirometer`, with `SDL3.dll` beside it. Two rivals have to be downloaded first, from their own release pages:
 
 - [System Informer](https://github.com/winsiderss/systeminformer/releases), the portable ZIP, into `rivals/systeminformer`
