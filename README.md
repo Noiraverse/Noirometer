@@ -24,6 +24,7 @@ Everything in these pictures is made up. `noirometer --demo` shows the same.
 - Keeps the order, the view and the place of the window for the next time
 - Ends a program after asking. On Windows it refuses the ones that Windows can't run without
 - Draws the last minute of processor, memory, and reading and writing
+- Lists the programs that start with Windows, and whether they are on. It can't switch them yet, and leaves out Store apps and scheduled tasks
 - Has a page with charts for each core, the network and the graphics card
 
 There is also a small version for the terminal, with the list, sorting, search, ending a program and the charts. It works on Linux and Windows.

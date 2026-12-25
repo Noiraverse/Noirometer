@@ -3,6 +3,8 @@ use demo
 use pc
 use program_icons
 use terminal
+use startup
+use windows
 
 fn made() -> Reader
   let r = Reader(cores=4)
@@ -172,3 +174,21 @@ fn test_short_round()
   expect(gives_bar(r))
   mend_short_round(r)
   expect(r.load == 60.0)
+
+fn test_wide_letters()
+  # a, é, the euro sign, and one that takes two halves.
+  let out = wide_letters("aé€😀")
+  expect(length(out) >= 12)
+  expect(get_byte(out, 0) == 97 and get_byte(out, 2) == 233)
+  expect(get_byte(out, 4) == 172 and get_byte(out, 5) == 32)
+  expect(name_at(out, 0, 10, []) == "aé€😀")
+  expect(get_byte(out, 10) == 0 and get_byte(out, 11) == 0)
+
+fn test_start_title()
+  expect(start_title("Notes.LNK") == "Notes" and start_title("run.cmd") == "run.cmd")
+
+fn test_start_list()
+  let s = Startup()
+  read_startup(s, true)
+  expect(length(s.cells) == length(s.entries))
+  expect(s.cells[1][1] == "Off" and s.cells[2][2] == "Everyone")
