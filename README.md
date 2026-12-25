@@ -6,7 +6,9 @@ An open-source task manager, for Windows first, made with [Noira](https://github
 
 ![Noirometer with a list of programs and three small charts](assets/pictures/noirometer.png)
 
-The programs in this picture are made up. `noirometer --demo` shows the same list.
+![Charts for each core, the network and the graphics card](assets/pictures/charts.png)
+
+Everything in these pictures is made up. `noirometer --demo` shows the same.
 
 **Status:** early work. The app runs on Windows 11 and on Linux, and it can end a program on both. We haven't raced it against other task managers yet, and there is no download.
 
@@ -20,6 +22,7 @@ The programs in this picture are made up. `noirometer --demo` shows the same lis
 - Keeps the order, the view and the place of the window for the next time
 - Ends a program after asking. On Windows it refuses the ones that Windows can't run without
 - Draws the last minute of processor, memory, and reading and writing
+- Has a page with charts for each core, the network and the graphics card. On Linux, the last one only comes with an AMD card
 
 [docs/goals.md](docs/goals.md) has the numbers we want to reach, and the other task managers we compare with.
 
@@ -41,6 +44,7 @@ You need Noira 0.3.1, Noice 0.0.249 and SDL3.
 | `main.na` | The window |
 | `programs.na` | The list: adding up, sorting out, searching |
 | `windows.na`, `linux.na` | What asks the system |
+| `pc.na`, `charts.na` | Each core, the network and the graphics card, and their charts |
 | `demo.na` | The made-up programs |
 | `measure.na` | Counts the app's own processor time |
 | [reader/](reader) | The first test: reading the list from Windows, in Noira and in Rust |

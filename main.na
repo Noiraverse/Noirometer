@@ -4,6 +4,8 @@ use programs
 use windows
 use linux
 use demo
+use pc
+use charts
 use measure
 
 const warm = 15774805
@@ -20,6 +22,14 @@ fn read_system(app: App, r: Reader) or mistake
     try read_windows(r)
   else
     try read_linux(r)
+
+fn read_whole(app: App, pc: Pc) or mistake
+  if app.demo
+    demo_pc(pc)
+  else if platform() == "windows"
+    read_windows_pc(pc)
+  else
+    try read_linux_pc(pc)
 
 fn end_program(p: Program) -> text
   if platform() == "windows"
@@ -48,11 +58,14 @@ fn age_of(app: App, p: Program) -> int
 fn main()
   let app = App(demo=contains(args(), "--demo"))
   let r = Reader()
+  let pc = Pc()
   let table = new_table()
   refresh(app, r)
   if app.demo
     for i in 0..60
       refresh(app, r)
+      read_whole(app, pc) else
+        break
   let window = noice.open_quick("Noirometer", 860, 620)
   noice.set_smallest(window, 520, 360)
   let ui = noice.Ui()
@@ -77,8 +90,12 @@ fn main()
       if read_round(app, r)
         count_part(m, 0)
         fill_list(app, r)
+      count_part(m, 1)
+      read_whole(app, pc) else problem
+        app.said = problem.message
+      count_part(m, 4)
     count_part(m, 1)
-    page(ui, app, r, table)
+    page(ui, app, r, pc, table)
     count_part(m, 2)
     if not app.demo
       keep_choices(app, table, settings, true)
@@ -95,10 +112,18 @@ fn keep_choices(app: App, table: noice.Table, settings: noice.Settings, write: b
     return
   let view = int(noice.setting(settings, "view", "0")) else 0
   let sort = int(noice.setting(settings, "sort", "2")) else 2
-  app.view = clamp(view, 0, 1)
+  set_view(app, table, clamp(view, 0, 2))
   table.sort = clamp(sort, -1, 4)
   table.down = noice.setting(settings, "down", "true") == "true"
-  if app.view == 1
+
+# The names say which row is which in the list of programs, and the numbers in that of the processes.
+fn set_view(app: App, table: noice.Table, view: int)
+  if view == app.view
+    return
+  app.view = view
+  table.chosen = -1
+  table.key = 0
+  if view == 1
     table.key = 4
 
 fn new_table() -> noice.Table
@@ -139,7 +164,7 @@ fn speed_text(speed: int) -> text
     return ""
   return noice.format_size(speed) + "/s"
 
-fn page(ui: noice.Ui, app: App, r: Reader, table: noice.Table)
+fn page(ui: noice.Ui, app: App, r: Reader, pc: Pc, table: noice.Table)
   noice.start_row(ui, [0.0, 0.0, 0.0])
   card(ui, "Processor", percent(r.load), f"{r.cores} cores", app.loads, 100.0, warm)
   card(ui, "Memory", noice.format_size(r.memory), "of " + noice.format_size(r.memory_all), app.memories, 100.0, cool)
@@ -149,20 +174,31 @@ fn page(ui: noice.Ui, app: App, r: Reader, table: noice.Table)
   card(ui, "Read and written", noice.format_size(r.speed) + "/s", "", app.speeds, most, calm)
   noice.end_row(ui)
 
-  noice.start_row(ui, [0.0, 150.0, 110.0])
+  noice.start_row(ui, [-1.0, 0.0, 110.0])
+  let view = noice.tabs(ui, ["Programs", "Processes", "Charts"], app.view)
+  if view == 2 or app.view == 2
+    set_view(app, table, view)
+    if view == 2
+      # No search here, but Ctrl+F still leads to it.
+      if noice.shortcut(ui, "Ctrl+F")
+        set_view(app, table, 0)
+        fill_list(app, r)
+        app.find = true
+      noice.skip(ui)
+      noice.skip(ui)
+      noice.end_row(ui)
+      charts(ui, pc, warm, calm, cool)
+      noice.words_right(ui, f"{length(r.known)} processes, {noice.format_int(r.threads)} threads", ui.quiet)
+      return
+    fill_list(app, r)
   if app.find
     noice.focus_next(ui)
     app.find = false
   let search = noice.edit(ui, app.search, "Find programs, such as: chat, music")
-  let view = noice.dropdown(ui, ["Programs", "Every process"], app.view)
   if search != app.search or view != app.view
     if view != app.view
-      table.chosen = -1
-      table.key = 0
-      if view == 1
-        table.key = 4
+      set_view(app, table, view)
     app.search = search
-    app.view = view
     fill_list(app, r)
   let chosen = table.chosen
   let some = chosen >= 0 and chosen < length(app.rows)

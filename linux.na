@@ -1,5 +1,6 @@
 # Asks Linux about the running programs, and ends them.
 use programs
+use pc
 
 library "libc.so.6"
   fn page_size() -> int32 = "getpagesize"
@@ -105,3 +106,40 @@ fn linux_age(p: Program) -> int
   let source = read_file("/proc/uptime") else "0"
   let up = number(split(source)[0]) else 0.0
   return int(up) - p.born // max(1, ticks_of(2))
+
+fn read_linux_pc(pc: Pc) or mistake
+  begin_pc(pc)
+  for line in lines(try read_file("/proc/stat"))
+    if starts_with(line, "cpu") and not starts_with(line, "cpu ")
+      let parts = split(line)
+      let all = 0
+      for i in 1..min(9, length(parts))
+        all += int(parts[i]) else 0
+      let still = int(parts[4]) else 0
+      let waits = int(parts[5]) else 0
+      core_seen(pc, length_before(pc, parts[0]), all - still - waits, all)
+  let received = 0
+  let sent = 0
+  for line in lines(try read_file("/proc/net/dev"))
+    let at = find(line, ":")
+    if at < 0
+      continue
+    # Real cards have a device behind them. What goes through the others goes through one of these too.
+    if not exists(f"/sys/class/net/{trim(slice(line, 0, at))}/device")
+      continue
+    let parts = split(slice(line, at + 1, length(line)))
+    received += int(parts[0]) else 0
+    sent += int(parts[8]) else 0
+  network_seen(pc, received, sent)
+  # Only the drivers for AMD cards say this in a file.
+  for i in 0..4
+    let share = read_file(f"/sys/class/drm/card{i}/device/gpu_busy_percent") else ""
+    let percent = int(trim(share)) else -1
+    if percent >= 0
+      pc.most = max(pc.most, number(percent))
+      if length(pc.running) == 0
+        push(pc.running, 0)
+  end_pc(pc)
+
+fn length_before(pc: Pc, name: text) -> int
+  return int(slice(name, 3, length(name))) else length(pc.busy)

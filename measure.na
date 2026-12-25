@@ -27,7 +27,7 @@ fn counted(m: Measure, whole: bool) -> int
 # Begins after the window has settled, so that opening doesn't count.
 fn start_measure(m: Measure)
   m.room = bytes(16)
-  m.parts = [0, 0, 0, 0]
+  m.parts = [0, 0, 0, 0, 0]
   if platform() == "windows"
     let from = counted(m, false)
     let at = clock()
@@ -55,5 +55,5 @@ fn print_measure(m: Measure)
   let all = number(counted(m, true) - m.all) / m.each_ms / seconds
   print(f"{m.frames} frames in {seconds} seconds")
   print(f"{all} ms of processor time each second, {all / 10.0}% of one core")
-  for i, name in ["asking the system", "the list", "the page", "drawing and waiting"]
+  for i, name in ["asking the system", "the list", "the page", "drawing and waiting", "cores, network and graphics card"]
     print(f"  {name}: {number(m.parts[i]) / m.each_ms / seconds} ms")

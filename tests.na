@@ -1,5 +1,6 @@
 use programs
 use demo
+use pc
 
 fn made() -> Reader
   let r = Reader(cores=4)
@@ -77,3 +78,43 @@ fn test_time()
   expect(time_text(59) == "59 s")
   expect(time_text(3600 * 3 + 60 * 20) == "3 h 20 min")
   expect(time_text(86400 * 2 + 3600) == "2 d 1 h")
+
+fn test_cores()
+  let pc = Pc()
+  begin_pc(pc)
+  core_seen(pc, 0, 100, 1000)
+  core_seen(pc, 0, 350, 2000)
+  expect(last_of(pc.cores[0]) == 25.0)
+  # Nothing passed, so there is nothing to say.
+  core_seen(pc, 0, 350, 2000)
+  expect(length(pc.cores[0]) == 1)
+
+fn test_network()
+  let pc = Pc()
+  begin_pc(pc)
+  network_seen(pc, 5000, 100)
+  expect(length(pc.down) == 0)
+  begin_pc(pc)
+  pc.passed = 2000000
+  network_seen(pc, 7000, 0)
+  expect(last_of(pc.down) == 1000.0)
+  expect(last_of(pc.up) == 0.0)
+
+fn test_card()
+  let pc = Pc()
+  begin_pc(pc)
+  card_seen(pc, 0, 0)
+  card_seen(pc, 1, 0)
+  end_pc(pc)
+  begin_pc(pc)
+  pc.passed = 1000000
+  card_seen(pc, 0, 2500000)
+  card_seen(pc, 1, 5000000)
+  end_pc(pc)
+  expect(pc.gpu == [50.0])
+
+fn test_minute()
+  let values: [number] = []
+  for i in 0..70
+    keep_minute(values, number(i))
+  expect(length(values) == 60 and last_of(values) == 69.0)

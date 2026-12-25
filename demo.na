@@ -1,5 +1,6 @@
 # A made-up PC, so that pictures of the app show nobody's real programs. `noirometer --demo` starts it.
 use programs
+use pc
 
 fn some(seed: int, most: int) -> int
   return bit_and(shift_right(wrapping_mul(seed + 7919, 6364136223846793005), 20), 1048575) % most
@@ -36,3 +37,19 @@ fn read_demo(r: Reader)
   r.load = all
   r.memory_all = 34359738368
   r.memory = 11811160064 + int(sin(number(r.round) * 0.12) * 900000000.0)
+
+fn demo_pc(pc: Pc)
+  begin_pc(pc)
+  pc.passed = 1000000
+  if length(pc.cores) == 0
+    for i in 0..16
+      push(pc.cores, [])
+    push(pc.running, 0)
+  let t = number(pc.round)
+  for i, core in pc.cores
+    let wave = sin(t * (0.05 + number(some(i, 9)) * 0.02) + number(i * i)) * 28.0
+    keep_minute(core, clamp(45.0 + wave + number(some(i + pc.round * 17, 16)) - number(i % 4) * 9.0, 1.0, 100.0))
+  keep_minute(pc.down, 2400000.0 + 1900000.0 * sin(t * 0.21) + number(some(pc.round, 700000)))
+  keep_minute(pc.up, 310000.0 + 200000.0 * sin(t * 0.13) + number(some(pc.round + 5, 90000)))
+  pc.most = 38.0 + 24.0 * sin(t * 0.09) + number(some(pc.round + 9, 12))
+  end_pc(pc)

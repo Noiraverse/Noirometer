@@ -1,0 +1,79 @@
+# The page with the charts.
+use noice
+use pc
+
+# The window moves to the graphics card when a frame has very many boxes, which takes about 70 MB. So the charts of the cores
+# show fewer seconds when there are many of them.
+const most_bars = 700
+
+fn draw_bars(ui: noice.Ui, values: [number], count: int, most: number, place: [number], color: int)
+  let step = place[2] / number(count)
+  let gap = 1.0
+  if step < 3.0
+    gap = 0.0
+  let first = max(0, length(values) - count)
+  let from = count - (length(values) - first)
+  for i in first..length(values)
+    let high = max(1.0, clamp(values[i] / most, 0.0, 1.0) * place[3])
+    noice.box(ui, place[0] + number(from + i - first) * step, place[1] + place[3] - high, step - gap, high, noice.faded(color, 0.8))
+
+fn core_chart(ui: noice.Ui, which: int, values: [number], count: int, place: [number], color: int)
+  noice.round_box(ui, place[0], place[1], place[2], place[3], 5.0, ui.panel)
+  let head = 0.0
+  if place[3] >= 40.0 and place[2] >= 60.0
+    head = 20.0
+    noice.draw_text(ui, text(which + 1), place[0] + 8.0, place[1] + 4.0, 1.0, ui.quiet)
+    let load = noice.format_number(last_of(values), 0) + "%"
+    noice.draw_text(ui, load, place[0] + place[2] - 8.0 - noice.text_width(ui, load, 1.0), place[1] + 4.0, 1.0, ui.front)
+  draw_bars(ui, values, count, 100.0, [place[0] + 6.0, place[1] + head + 4.0, place[2] - 12.0, max(4.0, place[3] - head - 10.0)], color)
+
+fn wide_chart(ui: noice.Ui, name: text, said: text, values: [number], most: number, place: [number], color: int)
+  noice.round_box(ui, place[0], place[1], place[2], place[3], 8.0, ui.panel)
+  noice.draw_text(ui, name, place[0] + 12.0, place[1] + 8.0, 1.0, ui.quiet)
+  noice.draw_text(ui, said, place[0] + place[2] - 12.0 - noice.text_width(ui, said, 1.0), place[1] + 8.0, 1.0, ui.front)
+  draw_bars(ui, values, 60, most, [place[0] + 12.0, place[1] + 32.0, place[2] - 24.0, max(4.0, place[3] - 42.0)], color)
+
+# How many columns make the charts of so many cores about twice as wide as high.
+fn columns_for(cores: int, w: number, h: number) -> int
+  let best = 1
+  let nearest = 1000000.0
+  for columns in 1..cores + 1
+    let rows = (cores + columns - 1) // columns
+    let shape = w / number(columns) / (h / number(rows))
+    # Empty places at the end count against it.
+    let off = abs(shape - 2.0) + number(rows * columns - cores)
+    if off < nearest
+      nearest = off
+      best = columns
+  return best
+
+fn charts(ui: noice.Ui, pc: Pc, core_color: int, net_color: int, card_color: int)
+  let place = noice.next_place(ui, 0.0, 0.0)
+  let gap = 6.0
+  let low = clamp(place[3] * 0.3, 70.0, 160.0)
+  let high = place[3] - low - gap
+  let cores = length(pc.cores)
+  if cores > 0
+    let columns = columns_for(cores, place[2], high)
+    let rows = (cores + columns - 1) // columns
+    let w = (place[2] - gap * number(columns - 1)) / number(columns)
+    let h = (high - gap * number(rows - 1)) / number(rows)
+    let count = clamp(most_bars // cores, 5, 60)
+    for i, core in pc.cores
+      core_chart(ui, i, copy(core), count, [place[0] + number(i % columns) * (w + gap), place[1] + number(i // columns) * (h + gap), w, h], core_color)
+  let top = place[1] + high + gap
+  let parts = 2
+  if length(pc.running) > 0
+    parts = 3
+  let w = (place[2] - gap * number(parts - 1)) / number(parts)
+  wide_chart(ui, "Received", noice.format_size(int(last_of(pc.down))) + "/s", pc.down, largest(pc.down), [place[0], top, w, low], net_color)
+  wide_chart(ui, "Sent", noice.format_size(int(last_of(pc.up))) + "/s", pc.up, largest(pc.up), [place[0] + w + gap, top, w, low], net_color)
+  if parts == 3
+    wide_chart(ui, "Graphics card", noice.format_number(last_of(pc.gpu), 0) + "%", pc.gpu, 100.0, [place[0] + (w + gap) * 2.0, top, w, low], card_color)
+
+# A quiet network stays low, so its chart doesn't start below 100 KB.
+fn largest(values: [number]) -> number
+  let most = 102400.0
+  for value in values
+    most = max(most, value)
+  return most

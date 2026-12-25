@@ -1,0 +1,55 @@
+# The whole PC: each core, the network and the graphics card, each with its last minute.
+
+# `busy` and `all` are the last counts of each core. `running` counts how long each part of a graphics card has worked, in
+# units of 100 nanoseconds. `cards` and `nets` are the numbers that the system gave to those parts and to the network cards.
+record Pc round=0 at=0 passed=0 busy:[int] all:[int] cores:[[number]] received=0 sent=0 down:[number] up:[number] running:[int] most=0.0 gpu:[number] cards:[[int]] nets:[int] block:bytes
+
+fn keep_minute(values: [number], value: number)
+  push(values, value)
+  if length(values) > 60
+    remove(values, 0)
+
+fn begin_pc(pc: Pc)
+  let now = clock()
+  pc.passed = now - pc.at
+  pc.at = now
+  pc.most = 0.0
+  pc.round += 1
+
+fn core_seen(pc: Pc, which: int, busy: int, all: int)
+  if which >= length(pc.busy)
+    push(pc.busy, busy)
+    push(pc.all, all)
+    push(pc.cores, [])
+    return
+  let passed = all - pc.all[which]
+  if passed > 0
+    keep_minute(pc.cores[which], clamp(100.0 * number(busy - pc.busy[which]) / number(passed), 0.0, 100.0))
+  pc.busy[which] = busy
+  pc.all[which] = all
+
+# Bytes since the start of the PC. They can go back when a network card is taken out.
+fn network_seen(pc: Pc, received: int, sent: int)
+  if pc.round > 1 and pc.passed > 0
+    keep_minute(pc.down, number(max(0, received - pc.received) * 1000000 // pc.passed))
+    keep_minute(pc.up, number(max(0, sent - pc.sent) * 1000000 // pc.passed))
+  pc.received = received
+  pc.sent = sent
+
+# A card has parts for drawing, films, copying and more. As in Windows' Task Manager, the busiest one counts.
+fn card_seen(pc: Pc, which: int, running: int)
+  if which >= length(pc.running)
+    push(pc.running, running)
+    return
+  if pc.passed > 0
+    pc.most = max(pc.most, clamp(number(running - pc.running[which]) * 10.0 / number(pc.passed), 0.0, 100.0))
+  pc.running[which] = running
+
+fn end_pc(pc: Pc)
+  if length(pc.running) > 0 and pc.round > 1
+    keep_minute(pc.gpu, pc.most)
+
+fn last_of(values: [number]) -> number
+  if length(values) == 0
+    return 0.0
+  return values[length(values) - 1]
