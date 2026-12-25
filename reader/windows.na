@@ -1,0 +1,23 @@
+# Asks Windows for all programs at once. This is the only part that knows Windows.
+library "ntdll.dll"
+  fn nt_query(what: int32, into: bytes, size: int32, needed: bytes) -> int32 = "NtQuerySystemInformation"
+  fn address_of(to: bytes, from: bytes, size: int) -> int = "memmove"
+
+record Room block:bytes base=0
+
+fn new_room() -> Room
+  let r = Room(block=bytes(1048576))
+  r.base = address_of(r.block, r.block, 0)
+  return r
+
+# Fills the block, and makes a larger one when the list doesn't fit.
+fn ask_windows(r: Room) or mistake
+  let needed = bytes(8)
+  while true
+    let result = nt_query(5, r.block, length(r.block), needed)
+    if result == 0
+      return
+    if result != -1073741820
+      fail f"Windows gave no list of programs: {result}"
+    r.block = bytes(get_int32(needed, 0) + 262144)
+    r.base = address_of(r.block, r.block, 0)

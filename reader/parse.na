@@ -1,0 +1,26 @@
+# Times the same work on a saved list: parse FILE ROUNDS
+use snapshot
+
+fn load(path: text) -> bytes or mistake
+  let all = try read_file(path)
+  let out = bytes(length(all))
+  for i in 0..length(all)
+    put_byte(out, i, all[i])
+  return out
+
+fn main()
+  let all = try load(args()[0])
+  let rounds = try int(args()[1])
+  let base = int64_at(all, 0) - 8
+  let block = bytes(length(all) - 8)
+  for i in 8..length(all)
+    put_byte(block, i - 8, get_byte(all, i))
+  base += 8
+  let seen = Seen()
+  let sum = 0
+  let start = clock()
+  for i in 0..rounds
+    let programs = programs_in(block, base, seen)
+    sum = sum_of(programs, groups_of(programs))
+  let time = clock() - start
+  print(f"{sum} {number(time) / number(rounds)}")

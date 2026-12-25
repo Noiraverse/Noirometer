@@ -1,0 +1,85 @@
+# Makes sense of the list of programs that Windows gives in one block, and adds up what a task manager shows.
+
+record Program id=0 name="" memory=0 time=0 load=0 threads=0
+
+record Group name="" memory=0 load=0 programs=0
+
+record Seen times:{int: int}
+
+fn int64_at(block: bytes, at: int) -> int
+  return bit_or(shift_left(get_int32(block, at + 4), 32), bit_and(get_int32(block, at), 4294967295))
+
+fn push_letter(out: [int], c: int)
+  if c < 128
+    push(out, c)
+  else if c < 2048
+    push(out, 192 + shift_right(c, 6), 128 + bit_and(c, 63))
+  else if c < 65536
+    push(out, 224 + shift_right(c, 12), 128 + bit_and(shift_right(c, 6), 63), 128 + bit_and(c, 63))
+  else
+    push(out, 240 + shift_right(c, 18), 128 + bit_and(shift_right(c, 12), 63))
+    push(out, 128 + bit_and(shift_right(c, 6), 63), 128 + bit_and(c, 63))
+
+# Windows writes names with two bytes for each letter, and four for rare ones.
+fn name_at(block: bytes, at: int, size: int, room: [int]) -> text
+  clear(room)
+  let i = at
+  while i < at + size
+    let c = get_byte(block, i) + get_byte(block, i + 1) * 256
+    i += 2
+    if c >= 55296 and c < 56320 and i < at + size
+      let low = get_byte(block, i) + get_byte(block, i + 1) * 256
+      if low >= 56320 and low < 57344
+        c = 65536 + (c - 55296) * 1024 + low - 56320
+        i += 2
+    push_letter(room, c)
+  return from_bytes(room)
+
+# `base` is the address that the block had when Windows wrote it, because the names are given by address.
+fn programs_in(block: bytes, base: int, seen: Seen) -> [Program]
+  let out: [Program] = []
+  let times: {int: int} = {}
+  let room: [int] = []
+  let at = 0
+  while true
+    let id = int64_at(block, at + 80)
+    let time = int64_at(block, at + 40) + int64_at(block, at + 48)
+    let size = get_byte(block, at + 56) + get_byte(block, at + 57) * 256
+    let name = "Idle"
+    if size > 0
+      name = name_at(block, int64_at(block, at + 64) - base, size, room)
+    let load = time - get(seen.times, id, time)
+    times[id] = time
+    push(out, Program(id=id, name=name, memory=int64_at(block, at + 8), time=time, load=load, threads=get_int32(block, at + 4)))
+    let next = get_int32(block, at)
+    if next == 0
+      break
+    at += next
+  seen.times = times
+  return out
+
+fn groups_of(programs: [Program]) -> [Group]
+  let places: {text: int} = {}
+  let out: [Group] = []
+  for p in programs
+    let place = get(places, p.name, -1)
+    if place < 0
+      place = length(out)
+      places[p.name] = place
+      push(out, Group(name=p.name))
+    let g = out[place]
+    g.memory += p.memory
+    g.load += p.load
+    g.programs += 1
+  sort(out, by=memory)
+  reverse(out)
+  return out
+
+fn sum_of(programs: [Program], groups: [Group]) -> int
+  let sum = 0
+  for p in programs
+    sum = bit_and(wrapping_add(wrapping_mul(sum, 31), p.id + p.memory + p.time + p.load + p.threads + length(p.name)), 1099511627775)
+  for i in 0..min(20, length(groups))
+    let g = groups[i]
+    sum = bit_and(wrapping_add(wrapping_mul(sum, 31), g.memory + g.load + g.programs + g.name[0]), 1099511627775)
+  return sum

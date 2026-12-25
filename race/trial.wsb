@@ -1,0 +1,12 @@
+<!-- Runs the short trial in Windows Sandbox, not for speed numbers. Replace FOLDER by the full path of this folder, and create FOLDER\sandbox-results first. -->
+<Configuration>
+  <Networking>Disable</Networking>
+  <ClipboardRedirection>Disable</ClipboardRedirection>
+  <MappedFolders>
+    <MappedFolder><HostFolder>FOLDER</HostFolder><SandboxFolder>C:\race-from-pc</SandboxFolder><ReadOnly>true</ReadOnly></MappedFolder>
+    <MappedFolder><HostFolder>FOLDER\sandbox-results</HostFolder><SandboxFolder>C:\results</SandboxFolder><ReadOnly>false</ReadOnly></MappedFolder>
+  </MappedFolders>
+  <LogonCommand>
+    <Command>cmd /c "xcopy /e /i /q C:\race-from-pc C:\race &amp; powershell -NoProfile -ExecutionPolicy Bypass -File C:\race\race.ps1 -Quick -Out C:\results\trial &gt; C:\results\trial.txt 2&gt;&amp;1"</Command>
+  </LogonCommand>
+</Configuration>

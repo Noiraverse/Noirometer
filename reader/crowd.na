@@ -1,0 +1,16 @@
+# Fills the PC with programs that do nothing, for measuring: crowd COUNT. They all end with this one, at Enter.
+fn main()
+  let words = args()
+  if length(words) == 1 and words[0] == "wait"
+    while true
+      sleep(60000000)
+  let count = int(words[0]) else problem
+    print_error(problem.message)
+    exit(1)
+  let started: [int] = []
+  for i in 0..count
+    push(started, start(own_path(), ["wait"], "", ""))
+  print(f"{count} ready")
+  read_line()
+  for one in started
+    kill(one)

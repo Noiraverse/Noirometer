@@ -1,0 +1,5 @@
+*.exe
+/race/rivals/
+/race/results-*/
+/race/sandbox-results/
+build/

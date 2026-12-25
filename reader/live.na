@@ -1,0 +1,27 @@
+# Reads the programs that are running: live ROUNDS [show]
+use snapshot
+use windows
+
+fn main()
+  let rounds = try int(args()[0])
+  let room = new_room()
+  let seen = Seen()
+  let asking: [int] = []
+  let working: [int] = []
+  let count = 0
+  for i in 0..rounds
+    let a = clock()
+    try ask_windows(room)
+    let b = clock()
+    let programs = programs_in(room.block, room.base, seen)
+    let groups = groups_of(programs)
+    let c = clock()
+    push(asking, b - a)
+    push(working, c - b)
+    count = length(programs)
+    if i == rounds - 1 and length(args()) > 1
+      for g in groups
+        print(f"{g.name} x{g.programs}: {g.memory // 1024} KB, {g.load // 10} us")
+  sort(asking)
+  sort(working)
+  print(f"{count} programs, Windows {asking[rounds // 2]} us, own work {working[rounds // 2]} us")
