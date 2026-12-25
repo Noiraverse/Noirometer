@@ -16,6 +16,7 @@ Everything in these pictures is made up. `noirometer --demo` shows the same.
 
 - Lists the running programs with their processor use, memory, and reading and writing, once a second
 - Puts the processes of one program together, or shows every process
+- Shows each program's own icon
 - Sorts by any column, and searches for several names or process numbers at once, such as `chat, music`
 - Says where the chosen program is and how long it has been running
 - With a double click, shows who started it and with which command

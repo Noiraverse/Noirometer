@@ -1,0 +1,228 @@
+# The icons of the programs, side by side in one picture. Each one is read once, right before its row is first seen.
+use noice
+use programs
+use windows
+
+library "user32.dll"
+  fn icons_in(path: bytes, first: int32, w: int32, h: int32, icons: bytes, ids: bytes, count: int32, flags: int32) -> int32 = "PrivateExtractIconsW"
+  fn draw_icon(onto: int, left: int32, top: int32, icon: int, w: int32, h: int32, step: int32, brush: int, flags: int32) -> int32 = "DrawIconEx"
+  fn free_icon(icon: int) -> int32 = "DestroyIcon"
+
+library "gdi32.dll"
+  fn new_paper(like: int) -> int = "CreateCompatibleDC"
+  fn new_dots(paper: int, about: bytes, colors: int32, place: bytes, file: int, from: int32) -> int = "CreateDIBSection"
+  fn put_on(paper: int, what: int) -> int = "SelectObject"
+  fn finish_drawing() -> int32 = "GdiFlush"
+  fn free_paper(paper: int) -> int32 = "DeleteDC"
+  fn free_dots(what: int) -> int32 = "DeleteObject"
+
+const across = 16
+# How high Noice's tables make a row with letters of the usual size.
+const row_high = 22.0
+# How long a frame may read icons, in millionths of a second. The others come in the next one.
+const icon_time = 5000
+
+# `size` is in dots of the screen. The first place has the icon for programs without one.
+record ProgramIcons ready=false sheet:noice.Painting size=0 count=0 places:{text: int}
+
+# The name in a row begins with these spaces, because its icon is there.
+fn room_for_icon(ui: noice.Ui) -> text
+  let out = ""
+  let space = noice.text_width(ui, " ", 1.0)
+  let wide = 0.0
+  while space > 0.0 and wide < 22.0
+    out += " "
+    wide += space
+  return out
+
+# Puts the icons over the rows of the table that was just drawn.
+fn draw_icons(window: noice.Window, ui: noice.Ui, icons: ProgramIcons, table: noice.Table, r: Reader, rows: [Row], demo: bool)
+  if not icons.ready
+    # The first picture of the window doesn't wait for them.
+    icons.ready = true
+    ui.soon = 1
+    return
+  let scale = window.scale
+  if scale <= 0.0
+    scale = 1.0
+  let size = int(16.0 * scale + 0.5)
+  if size != icons.size
+    start_icons(window, icons, r, size)
+  let sheet = icons.sheet
+  if not sheet
+    return
+  let shown = 16.0
+  let began = clock()
+  let changed = false
+  let left = 0
+  let places: [int] = []
+  let tops: [number] = []
+  let first = max(int(number(table.at) / row_high), 0)
+  for i in first..min(length(rows), length(table.order))
+    let top = table.rows_top + number(i) * row_high - number(table.at)
+    if top >= table.rows_top + table.high
+      break
+    let p = get(r.known, rows[table.order[i]].id, none)
+    if p
+      if p.icon < 0
+        if clock() - began < icon_time
+          p.icon = icon_place(icons, sheet, p, demo)
+          changed = true
+        else
+          left += 1
+      push(places, max(p.icon, 0))
+      push(tops, top + (row_high - shown) / 2.0)
+  if changed
+    noice.update_painting(window, sheet)
+  if left > 0
+    ui.soon = 1
+  let all = number(across * size)
+  let x = table.left + 2.0 + 8.0 - table.aside
+  # On whole dots, so that the icons stay sharp.
+  x = floor(x * scale + 0.5) / scale
+  let wide = table.w - 12.0
+  if length(table.widths) > 0
+    wide = min(wide, table.widths[0] - table.aside)
+  noice.start_clip(ui, table.left + 2.0, table.rows_top, max(wide, 0.0), table.high)
+  for i, place in places
+    let u = number(place % across * size) / all
+    let v = number(place // across * size) / all
+    let part = number(size) / all
+    let y = floor(tops[i] * scale + 0.5) / scale
+    noice.picture_part(ui, sheet.picture, [u, v, u + part, v + part], x, y, number(size) / scale, number(size) / scale, 0.0, 16777215)
+  noice.end_clip(ui)
+
+fn start_icons(window: noice.Window, icons: ProgramIcons, r: Reader, size: int)
+  let old = icons.sheet
+  if old
+    noice.free_painting(window, old)
+  icons.size = size
+  icons.count = 1
+  icons.places = {}
+  for id, p in r.known
+    p.icon = -1
+  let sheet = noice.new_painting(window, across * size, across * size)
+  put_dots(sheet, 0, size, plain_icon(size, 8950170))
+  icons.sheet = sheet
+
+# Which place has the icon of this program. 0 when it has none, or when all places are taken.
+fn icon_place(icons: ProgramIcons, sheet: noice.Painting, p: Program, demo: bool) -> int
+  let path = p.name
+  let letters = bytes(0)
+  if not demo and platform() == "windows"
+    letters = file_letters(p)
+    if length(letters) == 0
+      return 0
+    path = name_at(letters, 0, get_int32(letters, 65536) * 2, [])
+  let known = get(icons.places, path, -1)
+  if known >= 0
+    return known
+  if icons.count >= across * across
+    return 0
+  let dots = bytes(0)
+  if demo
+    dots = plain_icon(icons.size, made_up_color(path))
+  else if platform() == "windows"
+    dots = icon_in_file(letters, icons.size)
+  let place = 0
+  if length(dots) > 0
+    place = icons.count
+    icons.count += 1
+    put_dots(sheet, place, icons.size, dots)
+  icons.places[path] = place
+  return place
+
+fn put_dots(sheet: noice.Painting, place: int, size: int, dots: bytes)
+  let left = place % across * size
+  let top = place // across * size
+  for y in 0..size
+    for x in 0..size
+      for k in 0..4
+        put_byte(sheet.dots, ((top + y) * sheet.w + left + x) * 4 + k, get_byte(dots, (y * size + x) * 4 + k))
+
+fn made_up_color(name: text) -> int
+  let colors = [14708837, 15900997, 5023610, 4886745, 9526230, 14247580, 3907754, 12101709]
+  let sum = 0
+  for i in 0..length(name)
+    sum += name[i] * (i + 3)
+  return colors[sum % length(colors)]
+
+# A small window with a bar at its top.
+fn plain_icon(size: int, color: int) -> bytes
+  let out = bytes(size * size * 4)
+  let edge = max(size // 16, 1)
+  for y in edge..size - edge
+    for x in edge..size - edge
+      let corner = (x == edge or x == size - edge - 1) and (y == edge or y == size - edge - 1)
+      if corner
+        continue
+      let at = (y * size + x) * 4
+      let part = 100
+      if y >= size * 5 // 16
+        part = 62
+      put_byte(out, at, color // 65536 % 256 * part // 100)
+      put_byte(out, at + 1, color // 256 % 256 * part // 100)
+      put_byte(out, at + 2, color % 256 * part // 100)
+      put_byte(out, at + 3, 255)
+  return out
+
+# The first icon in the program's file, as red, green, blue and alpha. Empty when it has none.
+fn icon_in_file(path: bytes, size: int) -> bytes
+  let found = bytes(8)
+  let id = bytes(4)
+  if icons_in(path, 0, size, size, found, id, 1, 0) != 1 or int64_at(found, 0) == 0
+    return bytes(0)
+  let icon = int64_at(found, 0)
+  let out = bytes(0)
+  let paper = new_paper(0)
+  let about = bytes(44)
+  put_int32(about, 0, 40)
+  put_int32(about, 4, size)
+  # Below zero, so that the first row is the one at the top.
+  put_int32(about, 8, -size)
+  put_int32(about, 12, 1 + 32 * 65536)
+  let place = bytes(8)
+  let sheet = new_dots(paper, about, 0, place, 0, 0)
+  if sheet != 0
+    let before = put_on(paper, sheet)
+    let many = size * size * 4
+    let colors = bytes(many)
+    let mask = bytes(many)
+    let good = draw_icon(paper, 0, 0, icon, size, size, 0, 0, 3) != 0
+    finish_drawing()
+    copy_from(colors, int64_at(place, 0), many)
+    if good and not has_alpha(colors)
+      good = draw_icon(paper, 0, 0, icon, size, size, 0, 0, 1) != 0
+      finish_drawing()
+      copy_from(mask, int64_at(place, 0), many)
+    if good
+      out = straight_dots(colors, mask)
+    put_on(paper, before)
+    free_dots(sheet)
+  free_paper(paper)
+  free_icon(icon)
+  return out
+
+fn has_alpha(dots: bytes) -> bool
+  for i in 0..length(dots) // 4
+    if get_byte(dots, i * 4 + 3) > 0
+      return true
+  return false
+
+# Windows gives blue first, and colors that are already darker by their alpha. Old icons have no alpha, but a mask that is black
+# where they are seen.
+fn straight_dots(colors: bytes, mask: bytes) -> bytes
+  let out = bytes(length(colors))
+  let modern = has_alpha(colors)
+  for i in 0..length(colors) // 4
+    let at = i * 4
+    let alpha = get_byte(colors, at + 3)
+    if not modern
+      alpha = 255
+      if get_byte(mask, at) > 127
+        alpha = 0
+    if alpha > 0
+      for k in 0..3
+        put_byte(out, at + k, min((get_byte(colors, at + 2 - k) * 255 + alpha // 2) // alpha, 255))
+      put_byte(out, at + 3, alpha)
+  return out
