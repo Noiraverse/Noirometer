@@ -56,14 +56,14 @@ Nothing of this is measured yet. This is only the plan.
 
 `race/race.ps1` measures Windows Task Manager, System Informer, WinRust's Task Manager and btop4win in turn:
 
-- **Opening**, 20 times each after a first one that is kept apart. It takes pictures of the window all the time. The names count as readable when the picture has 40% of the detail that it has 3 seconds later, and the list as filled in at 90%, because some programs add user names and descriptions afterwards. `detail.csv` has every step, and the last picture of the first round is saved.
-- **Memory** (private working set) after a minute, and **processor time** over 5 minutes, in a window of 1200 x 800.
+- **Opening**, 8 times each after a first one that is kept apart. It takes pictures of the window all the time. The names count as readable when the picture has 40% of the detail that it has 3 seconds later, and the list as filled in at 90%, because some programs add user names and descriptions afterwards. `detail.csv` has every step, and the last picture of the first round is saved.
+- **Memory** (private working set) after 20 seconds, and **processor time** over a minute, in a window of 1200 x 800.
 - The same with 500 and 2,000 more programs, and the reader in Noira and Rust beside it.
 - **Size** on the disk.
 
 All four refresh once a second. That is the default of three, and btop4win is set to it.
 
-It needs administrator rights, because Windows Task Manager runs with them. It installs nothing, only ends programs that it started, and puts back the settings of Windows Task Manager. Nobody should use the PC meanwhile. `-Quick` is a trial of about 3 minutes.
+It needs administrator rights, because Windows Task Manager runs with them. It installs nothing, only ends programs that it started, and puts back the settings of Windows Task Manager. Nobody should use the PC meanwhile. The race takes about 17 minutes, `-Quick` is a trial of about 3, and `-Long` takes about 45. A rival that fails is left out, and the others go on.
 
 Two rivals have to be downloaded first, from their own release pages:
 

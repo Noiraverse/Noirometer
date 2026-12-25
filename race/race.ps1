@@ -1,11 +1,13 @@
 # Measures task managers side by side. README.md says how to use it.
 #   race.ps1 -Quick        a short trial, about 3 minutes
-#   race.ps1               everything, about 45 minutes
-param([switch]$Quick, [string]$Only = "", [string]$Out = "")
+#   race.ps1               the race, about 17 minutes
+#   race.ps1 -Long         more rounds and longer looks, about 45 minutes
+param([switch]$Quick, [switch]$Long, [string]$Only = "", [string]$Out = "")
 $ErrorActionPreference = "Stop"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 if (-not $Out) { $Out = Join-Path $here ("results-" + (Get-Date -Format "yyyyMMdd-HHmm")) }
-$opens = 20; $rest = 60; $watch = 300; $crowdWatch = 60; $crowds = @(500, 2000)
+$opens = 8; $rest = 20; $watch = 60; $crowdWatch = 20; $crowds = @(500, 2000)
+if ($Long) { $opens = 20; $rest = 60; $watch = 300; $crowdWatch = 60 }
 if ($Quick) { $opens = 3; $rest = 5; $watch = 10; $crowdWatch = 10; $crowds = @(500) }
 
 # Only C# 5 here, because that's what the PowerShell of Windows understands.
@@ -196,6 +198,17 @@ function Measure-Work($r, $seconds, $label) {
   }
 }
 
+# Nobody may be at the PC, so a rival that fails is left out from then on, and the others go on.
+$broken = @{}
+function Try-Rival($r, $what) {
+  if ($broken[$r.Name]) { return }
+  try { & $what } catch {
+    $broken[$r.Name] = "$_"
+    Write-Host "$($r.Name) is left out from here on: $_"
+    Add-Content -Encoding UTF8 (Join-Path $Out "left-out.txt") "$($r.Name): $_"
+  }
+}
+
 foreach ($r in $rivals) { foreach ($n in $r.Names) {
   if ($n -ne "conhost.exe" -and [Race]::Named(@($n), (New-Object 'System.Collections.Generic.HashSet[int]')).Count) { throw "$n is running already. Close it first." } } }
 $me = New-Object Security.Principal.WindowsPrincipal ([Security.Principal.WindowsIdentity]::GetCurrent())
@@ -220,12 +233,12 @@ try {
   "$($cpu.Name), $($cpu.NumberOfCores) cores, $([math]::Round($os.TotalVisibleMemorySize / 1MB)) GB, $($os.Caption) $($os.Version), $([Race]::Programs().Count) programs at the start" |
     Tee-Object (Join-Path $Out "machine.txt")
 
-  foreach ($r in $rivals) {
+  foreach ($r in $rivals) { Try-Rival $r {
     $folder = if ($r.Name -like "Windows*") { $r.File } elseif ($r.Name -eq "btop4win") { "$here\rivals\btop4win" } else { Split-Path -Parent $r.File }
     Add-Row $r.Name "size on the disk" ((Get-Item $folder | ForEach-Object { if ($_.PSIsContainer) { Get-ChildItem -Recurse -File $_.FullName } else { $_ } } | Measure-Object Length -Sum).Sum / 1MB) "MB"
-  }
+  } }
   # In turn, so that anything that changes on the PC meanwhile hits all of them.
-  for ($i = 0; $i -le $opens; $i++) { foreach ($r in $rivals) { for ($try = 0; $try -lt 3; $try++) {
+  for ($i = 0; $i -le $opens; $i++) { foreach ($r in $rivals) { Try-Rival $r { for ($try = 0; $try -lt 3; $try++) {
     $o = Open-Rival $r
     try {
       $picture = if ($i -eq 0) { Join-Path $Out ($r.Name + ".bmp") } else { $null }
@@ -247,11 +260,11 @@ try {
       Add-Row $r.Name ($label + "all filled in") $ready.Ms "ms" $front
     } finally { Close-Rival $r $o.Window $o.Before }
     if ($front -ge 99) { break }
-  } } }
-  foreach ($r in $rivals) { Measure-Work $r $watch "as it is" }
+  } } } }
+  foreach ($r in $rivals) { Try-Rival $r { Measure-Work $r $watch "as it is" } }
 
   function Read-List($label) {
-    foreach ($e in "live_na.exe", "live_rs.exe", "live_rs.exe", "live_na.exe") { "$label $e $(& "$here\$e" 500)" | Tee-Object -Append (Join-Path $Out "reading.txt") }
+    foreach ($e in "live_na.exe", "live_rs.exe", "live_rs.exe", "live_na.exe") { "$label $e $(try { & "$here\$e" 500 } catch { "failed: $_" })" | Tee-Object -Append (Join-Path $Out "reading.txt") }
   }
   Read-List "as it is"
   foreach ($n in $crowds) {
@@ -259,7 +272,7 @@ try {
     $p.UseShellExecute = $false; $p.RedirectStandardInput = $true; $p.RedirectStandardOutput = $true; $p.CreateNoWindow = $true
     $crowd = [System.Diagnostics.Process]::Start($p); $crowd.StandardOutput.ReadLine() | Out-Null; Start-Sleep -Seconds 5
     Read-List "$n more"
-    foreach ($r in $rivals) { Measure-Work $r $crowdWatch "with $n more programs" }
+    foreach ($r in $rivals) { Try-Rival $r { Measure-Work $r $crowdWatch "with $n more programs" } }
     $crowd.StandardInput.WriteLine(); [void]$crowd.WaitForExit(30000); $crowd = $null; Start-Sleep -Seconds 5
   }
 } finally {
