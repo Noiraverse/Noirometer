@@ -199,6 +199,11 @@ if ($manager) {
 }
 
 # Explorer starts these programs once for each time that somebody signs in. Without its note about that, it does so again.
+# Windows may not have finished its own start of this session before, when all of them were still on. What started then doesn't count.
+$early = Get-ChildItem "$Out\Radar*.txt"
+foreach ($one in $early) { Write-Host "started before: $($one.BaseName) at $($one.LastWriteTime.ToString('HH:mm:ss'))" }
+Write-Host "Explorer starts again at $(Get-Date -Format 'HH:mm:ss')"
+$early | Remove-Item
 $sessions = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\SessionInfo"
 Get-Process explorer -ErrorAction SilentlyContinue | Stop-Process -Force
 Remove-Item $sessions -Recurse -Force -ErrorAction SilentlyContinue
