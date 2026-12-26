@@ -1,6 +1,7 @@
-# Finds out how Windows itself writes down that a startup program is on or off: it makes startup entries of its own, switches them
-# in the Task Manager of Windows, and prints what changed. It starts Explorer again, so it is meant for the computers of GitHub.
-param([string]$Out = "build")
+# Compares Task Radar with Windows. It makes startup entries of its own, switches them in the Task Manager of Windows and in Task
+# Radar, looks whether both write and show the same, and then lets Windows start what is on. For that it starts Explorer again, so
+# it is meant for the computers of GitHub: release/startup.ps1 -App TaskRadar.exe -Out FOLDER
+param([string]$App = "build/TaskRadar.exe", [string]$Out = "build/startup")
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
 
@@ -9,6 +10,15 @@ $approved = "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved"
 $folder = [Environment]::GetFolderPath("Startup")
 $null = New-Item -ItemType Directory -Force $Out
 $Out = (Resolve-Path $Out).Path
+$App = (Resolve-Path $App).Path
+# Otherwise a mistake waits for somebody to click it away.
+$env:NOICE_QUIET = "1"
+$script:wrong = 0
+
+# Goes on after a mistake, because what comes later can explain it.
+function Check([string]$what, $good) {
+  if ($good) { Write-Host "ok: $what" } else { Write-Host "FAILED: $what"; $script:wrong++ }
+}
 
 function Save-Screen([string]$name) {
   $all = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -48,7 +58,7 @@ $version = Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion"
 Write-Host "$($version.ProductName) $($version.DisplayVersion) $($version.CurrentBuild).$($version.UBR), session $((Get-Process -Id $PID).SessionId), $env:USERNAME"
 Show-All "before"
 
-# One entry for each first byte that could be there, one without any, and a file in the startup folder.
+# One entry for each first byte that could be there, one without any, and two files in the startup folder.
 $exe = "$Out\programs"
 $null = New-Item -ItemType Directory -Force $exe
 if (-not (Test-Path $run)) { $null = New-Item $run }
@@ -57,11 +67,14 @@ for ($i = 0; $i -lt 10; $i++) {
   $names += "Radar$i"
   Set-State "Run" "Radar$i" ([byte[]]($i, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
 }
+$commands = @{}
 foreach ($name in $names) {
   Copy-Item "$env:SystemRoot\System32\cmd.exe" "$exe\$name.exe"
-  Set-ItemProperty $run $name "`"$exe\$name.exe`" /c echo started > `"$Out\$name.txt`""
+  $commands[$name] = "`"$exe\$name.exe`" /c echo started > `"$Out\$name.txt`""
+  Set-ItemProperty $run $name $commands[$name]
 }
-"@echo started > `"$Out\RadarFile.txt`"" | Set-Content "$folder\RadarFile.cmd"
+$files = "RadarFileA", "RadarFileB"
+foreach ($name in $files) { "@echo started > `"$Out\$name.txt`"" | Set-Content "$folder\$name.cmd" }
 
 $ui = [System.Windows.Automation.AutomationElement]
 $scope = [System.Windows.Automation.TreeScope]
@@ -72,22 +85,15 @@ function Find-By($from, $property, [string]$value) {
 function Press($button) { $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
 function Choose($item) { $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select() }
 
-# The Task Manager of Windows, at its page for startup programs. Windows Server 2022 opens a small window first.
+# The Task Manager of Windows, at its page for startup programs. The one of Windows Server 2022 has no such page.
 function Open-Manager {
   Start-Process taskmgr.exe -ArgumentList "/0", "/startup"
   for ($i = 0; $i -lt 20; $i++) {
     Start-Sleep -Seconds 1
     $script:window = $ui::RootElement.FindFirst($scope::Children, (New-Object System.Windows.Automation.PropertyCondition $ui::ClassNameProperty, "TaskManagerWindow"))
-    if ($window -and (Find-By $window $ui::NameProperty "RadarNone")) { return }
-    if ($window) {
-      $more = Find-By $window $ui::NameProperty "More details"
-      if ($more) { Press $more; Start-Sleep -Seconds 2 }
-      $tab = Find-By $window $ui::NameProperty "Startup"
-      if ($tab) { try { Choose $tab } catch { } }
-    }
+    if ($window -and (Find-By $window $ui::NameProperty "RadarNone")) { return $true }
   }
-  Write-Host "the Task Manager doesn't show the entries"
-  foreach ($one in $window.FindAll($scope::Descendants, $all)) { if ($one.Current.Name) { Write-Host "  $($one.Current.ControlType.ProgrammaticName) '$($one.Current.Name)'" } }
+  return $false
 }
 function Close-Manager { Get-Process taskmgr -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Seconds 1 }
 function Get-Shown([string]$name) {
@@ -107,29 +113,100 @@ function Switch-There([string]$name, [string]$button) {
   Start-Sleep -Milliseconds 1200
 }
 
-Open-Manager
-Write-Host "== what the Task Manager says"
-foreach ($name in $names + "RadarFile") { Write-Host "$name $(Get-Shown $name)" }
-Write-Host "== what it writes"
-foreach ($pair in ("Run", "RadarNone", "RadarNone"), ("Run", "Radar6", "Radar6"), ("Run", "Radar4", "Radar4"), ("Run", "Radar0", "Radar0"), ("StartupFolder", "RadarFile", "RadarFile.cmd")) {
-  Switch-There $pair[1] "Disable"
-  Write-Host "$($pair[1]) off: $(Get-State $pair[0] $pair[2]), it says $(Get-Shown $pair[1])"
-  Switch-There $pair[1] "Enable"
-  Write-Host "$($pair[1]) on: $(Get-State $pair[0] $pair[2]), it says $(Get-Shown $pair[1])"
+# What Task Radar does with these steps, as a person would do them. The window isn't seen.
+function Use-Radar([string]$name, [string[]]$steps) {
+  @("size 900 1000", "wait 300", "click Startup", "wait 300") + $steps + "wait 300", "save $Out\$name.png", "show" | Set-Content "$Out\$name.steps"
+  $env:NOICE_SCRIPT = "$Out\$name.steps"
+  $process = Start-Process $App -PassThru -RedirectStandardOutput "$Out\$name.said"
+  $null = $process.Handle
+  $good = $process.WaitForExit(60000)
+  $env:NOICE_SCRIPT = ""
+  Check "Task Radar did its steps ($name)" ($good -and $process.ExitCode -eq 0)
+  Get-Content "$Out\$name.said" | Select-String "Radar|Undo|are on|switch" | ForEach-Object { Write-Host "  $_" }
 }
-Close-Manager
+# The log has the picture as text, because that is easier to get at than a file.
+function Show-Picture([string]$name) {
+  $picture = [System.Drawing.Image]::FromFile("$Out\$name.png")
+  $memory = New-Object System.IO.MemoryStream
+  $picture.Save($memory, [System.Drawing.Imaging.ImageFormat]::Png)
+  $picture.Dispose()
+  Write-Host "PICTURE $name"
+  $all = [Convert]::ToBase64String($memory.ToArray())
+  for ($i = 0; $i -lt $all.Length; $i += 2000) { Write-Host "|$($all.Substring($i, [Math]::Min(2000, $all.Length - $i)))" }
+}
+function Test-State([string]$list, [string]$name, [int]$first) {
+  $state = Get-State $list $name
+  $zeros = $state.EndsWith("00 00 00 00 00 00 00 00")
+  Check "$name has ${first}: $state" ($state.StartsWith("Binary 0$first 00 00 00 ") -and $zeros -eq ($first % 2 -eq 0))
+}
+
+$manager = Open-Manager
+Check "only Windows Server 2022 has no page for startup programs" ($manager -or $version.CurrentBuild -eq "20348")
+if ($manager) {
+  foreach ($name in $names) {
+    $shown = "Enabled"
+    if ($name -match "[13579]$") { $shown = "Disabled" }
+    Check "the Task Manager shows $name as $shown" ((Get-Shown $name) -eq $shown)
+  }
+  # What it writes: the number before, and the one after switching off and on.
+  foreach ($one in ("Run", "RadarNone", "RadarNone", 3, 2), ("Run", "Radar0", "Radar0", 3, 2), ("Run", "Radar6", "Radar6", 7, 6), ("Run", "Radar4", "Radar4", 7, 6), ("StartupFolder", "RadarFileA", "RadarFileA.cmd", 3, 2)) {
+    Switch-There $one[1] "Disable"
+    Test-State $one[0] $one[2] $one[3]
+    Switch-There $one[1] "Enable"
+    Test-State $one[0] $one[2] $one[4]
+  }
+  Close-Manager
+}
+
+# The same in Task Radar: with the button, with Enter, and back with Undo.
+Use-Radar "first" 'click "RadarNone"', 'click button "Switch off"', "wait 200", 'click "Radar6"', "key Enter", "wait 200", 'click "Radar3"', 'click button "Switch on"', "wait 200", 'click "Radar7"', "key Enter", "wait 200", 'click "RadarFileB.cmd"', 'click button "Switch off"', "wait 200", 'click "Radar2"', 'click button "Switch off"', "wait 200", 'click "Undo"', "wait 200", 'click "Radar8"', "key Enter"
+Show-Picture "first"
+Test-State "Run" "RadarNone" 3
+Test-State "Run" "Radar6" 7
+Test-State "Run" "Radar3" 2
+Test-State "Run" "Radar7" 6
+Test-State "Run" "Radar2" 2
+Test-State "StartupFolder" "RadarFileB.cmd" 3
+Check "it left alone what it doesn't know" ((Get-State "Run" "Radar8") -eq "Binary 08 00 00 00 00 00 00 00 00 00 00 00")
+$history = "$env:APPDATA\Task Radar\startup history.txt"
+Get-Content $history | Write-Host
+Check "the history has 7 changes" (@(Get-Content $history).Count -eq 7)
+
+if ($manager) {
+  $null = Open-Manager
+  foreach ($one in ("RadarNone", "Disabled"), ("Radar6", "Disabled"), ("Radar3", "Enabled"), ("Radar7", "Enabled"), ("Radar2", "Enabled"), ("RadarFileB", "Disabled")) {
+    Check "the Task Manager shows $($one[0]) as $($one[1]) after Task Radar switched it" ((Get-Shown $one[0]) -eq $one[1])
+  }
+  Close-Manager
+}
 
 # Explorer starts these programs once for each time that somebody signs in. Without its note about that, it does so again.
 $sessions = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\SessionInfo"
-Get-ChildItem $sessions -Recurse -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "note: $($_.Name)" }
 Get-Process explorer -ErrorAction SilentlyContinue | Stop-Process -Force
 Remove-Item $sessions -Recurse -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 1
 if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }
-for ($i = 0; $i -lt 40 -and -not (Test-Path "$Out\Radar2.txt"); $i++) { Start-Sleep -Seconds 1 }
-Start-Sleep -Seconds 12
-Write-Host "== what Windows started"
-foreach ($name in $names + "RadarFile") { Write-Host "$name $(Test-Path "$Out\$name.txt")" }
+# The files in the startup folder come last, and sometimes much later.
+for ($i = 0; $i -lt 90 -and -not (Test-Path "$Out\RadarFileA.txt"); $i++) { Start-Sleep -Seconds 1 }
+Write-Host "waited $i seconds"
+Start-Sleep -Seconds 5
+foreach ($name in $names + $files) {
+  $on = $name -notin "RadarNone", "Radar1", "Radar5", "Radar6", "Radar9", "RadarFileB"
+  $what = "didn't start"
+  if ($on) { $what = "started" }
+  Check "Windows $what $name" ((Test-Path "$Out\$name.txt") -eq $on)
+}
+
+foreach ($name in $names) { Check "the entry $name is as it was" ((Get-ItemProperty $run).$name -eq $commands[$name]) }
+foreach ($name in $files) { Check "the file $name is still there" (Test-Path "$folder\$name.cmd") }
+
+# A picture of the made-up PC, with some changes.
+$env:NOICE_SCRIPT = "$Out\demo.steps"
+"wait 300", "click Startup", "wait 200", "click Chat", 'click button "Switch on"', "wait 200", "click Music", 'click button "Switch off"', "wait 200", "save $Out\demo.png", "click Backup", "wait 9000", "save $Out\everyone.png" | Set-Content $env:NOICE_SCRIPT
+Start-Process $App -ArgumentList "--demo" -Wait
+Show-Picture "demo"
+Show-Picture "everyone"
 
 foreach ($name in $names) { Remove-ItemProperty $run $name }
-Remove-Item "$folder\RadarFile.cmd"
+foreach ($name in $files) { Remove-Item "$folder\$name.cmd" }
+if ($wrong -gt 0) { throw "$wrong things went wrong" }

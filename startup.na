@@ -1,76 +1,20 @@
-# The programs that start together with Windows, and whether they are switched on. Nothing here changes any of them.
+# The programs that start together with Windows: which ones there are, the page with their switches, and the history of changes.
 use noice
+use program_icons
+use registry
+use switches
 use windows
 
-library "advapi32.dll"
-  fn open_key(root: int, path: bytes, more: int32, rights: int32, key: bytes) -> int32 = "RegOpenKeyExW"
-  fn value_at(key: int, which: int32, name: bytes, name_size: bytes, more: int, kind: bytes, data: bytes, size: bytes) -> int32 = "RegEnumValueW"
-  fn value_of(key: int, name: bytes, more: int, kind: bytes, data: bytes, size: bytes) -> int32 = "RegQueryValueExW"
-  fn close_key(key: int) -> int32 = "RegCloseKey"
-
-const for_me = -2147483647
-const for_all = -2147483646
-const run_path = "Software\\Microsoft\\Windows\\CurrentVersion\\Run"
-const approved_path = "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\"
 const folder_path = "\\Microsoft\\Windows\\Start Menu\\Programs\\Startup"
+# How often the page looks whether something else changed the list, in microseconds.
+const look_again = 2000000
 
-# `everyone` is for all people who use the PC, not only for this one.
-record StartEntry name="" command="" everyone=false on=true
+# `undo` says which entry a message with "Undo" is about. `file` has the history, and is "" when there is no place for one.
+record Startup entries:[StartEntry] cells:[[text]] read_at=0 changes:[Change] past:[[text]] order:[int] file="" loaded=false said="" undo:{int: Change} lead=""
 
-record Startup entries:[StartEntry] cells:[[text]] seen=false
-
-# Text as Windows wants it, with two zeros at its end.
-fn wide_letters(what: text) -> bytes
-  let out = bytes(length(what) * 2 + 2)
-  let i = 0
-  let at = 0
-  while i < length(what)
-    let c = what[i]
-    let more = 0
-    if c >= 240
-      c = c - 240
-      more = 3
-    else if c >= 224
-      c = c - 224
-      more = 2
-    else if c >= 192
-      c = c - 192
-      more = 1
-    i += 1
-    for k in 0..more
-      if i < length(what)
-        c = c * 64 + what[i] - 128
-        i += 1
-    if c >= 65536
-      let high = 55296 + (c - 65536) // 1024
-      put_byte(out, at, high % 256)
-      put_byte(out, at + 1, high // 256)
-      at += 2
-      c = 56320 + (c - 65536) % 1024
-    put_byte(out, at, c % 256)
-    put_byte(out, at + 1, c // 256)
-    at += 2
-  return out
-
-# 0 when there is no such key.
-fn key_at(root: int, path: text, side: int) -> int
-  let out = bytes(8)
-  # Reading only (131097), and which side of the registry: 256 for the usual one, 512 for that of 32-bit programs.
-  if open_key(root, wide_letters(path), 0, 131097 + side, out) != 0
-    return 0
-  return int64_at(out, 0)
-
-# Windows keeps apart what the person switched off. An odd first byte says off, and one that isn't there is on.
-fn is_on(root: int, list: text, name: text) -> bool
-  let key = key_at(root, approved_path + list, 256)
-  if key == 0
-    return true
-  let data = bytes(64)
-  let size = bytes(4)
-  put_int32(size, 0, 64)
-  let found = value_of(key, wide_letters(name), 0, bytes(4), data, size) == 0 and get_int32(size, 0) > 0
-  close_key(key)
-  return not found or get_byte(data, 0) % 2 == 0
+fn new_entry(root: int, list: text, id: text, name: text, command: text) -> StartEntry
+  let state = approved(root, list, id)
+  return StartEntry(name=copy(name), command=copy(command), everyone=root == for_all, on=not says_off(state), list=copy(list), id=copy(id), known=is_known(state))
 
 fn read_run(out: [StartEntry], root: int, side: int, list: text)
   let key = key_at(root, run_path, side)
@@ -101,7 +45,7 @@ fn read_run(out: [StartEntry], root: int, side: int, list: text)
     let title = name_at(name, 0, get_int32(name_size, 0) * 2, [])
     let command = name_at(data, 0, long, [])
     if command != ""
-      push(out, StartEntry(name=title, command=command, everyone=root == for_all, on=is_on(root, list, title)))
+      push(out, new_entry(root, list, title, title, command))
   close_key(key)
 
 fn read_start_folder(out: [StartEntry], root: int, home: text)
@@ -113,7 +57,7 @@ fn read_start_folder(out: [StartEntry], root: int, home: text)
   for name in names
     if lower(name) == "desktop.ini"
       continue
-    push(out, StartEntry(name=start_title(name), command=folder + "\\" + name, everyone=root == for_all, on=is_on(root, "StartupFolder", name)))
+    push(out, new_entry(root, "StartupFolder", name, start_title(name), folder + "\\" + name))
 
 # A shortcut without its ending, as Windows shows it.
 fn start_title(file: text) -> text
@@ -121,49 +65,257 @@ fn start_title(file: text) -> text
     return slice(file, 0, length(file) - 4)
   return copy(file)
 
-fn read_startup(s: Startup, demo: bool)
+fn made_up_entries() -> [StartEntry]
   let out: [StartEntry] = []
+  push(out, StartEntry(name="Music", id="Music", command="\"C:\\Program Files\\Made up\\music.exe\" --quiet"))
+  push(out, StartEntry(name="Chat", id="Chat", command="\"C:\\Program Files\\Made up\\chat.exe\" --hidden", on=false))
+  push(out, StartEntry(name="Backup", id="Backup", command="\"C:\\Program Files\\Made up\\backup.exe\"", everyone=true))
+  push(out, StartEntry(name="Sound settings", id="Sound settings", command="\"C:\\Program Files\\Made up\\sound settings.exe\" /start", everyone=true))
+  push(out, StartEntry(name="Notes", id="Notes.lnk", list="StartupFolder", command="C:\\Made up\\Startup\\Notes.lnk", on=false))
+  return out
+
+fn read_startup(s: Startup, demo: bool)
   if demo
-    push(out, StartEntry(name="Music", command="\"C:\\Program Files\\Made up\\music.exe\" --quiet"))
-    push(out, StartEntry(name="Chat", command="\"C:\\Program Files\\Made up\\chat.exe\" --hidden", on=false))
-    push(out, StartEntry(name="Backup", command="\"C:\\Program Files\\Made up\\backup.exe\"", everyone=true))
-    push(out, StartEntry(name="Sound settings", command="\"C:\\Program Files\\Made up\\sound settings.exe\" /start", everyone=true))
-    push(out, StartEntry(name="Notes", command="C:\\Made up\\Startup\\Notes.lnk", on=false))
+    if length(s.entries) == 0
+      s.entries = made_up_entries()
   else if platform() == "windows"
+    let out: [StartEntry] = []
     read_run(out, for_me, 256, "Run")
     read_run(out, for_all, 256, "Run")
     read_run(out, for_all, 512, "Run32")
     read_start_folder(out, for_me, environment("APPDATA"))
     read_start_folder(out, for_all, environment("ProgramData"))
-  s.entries = out
-  s.cells = start_cells(out)
-  s.seen = true
+    s.entries = out
+  s.read_at = clock()
+  if not s.loaded
+    s.loaded = true
+    if not demo
+      load_changes(s)
+  fill_startup(s)
 
-fn start_cells(entries: [StartEntry]) -> [[text]]
-  let out: [[text]] = []
-  for one in entries
+fn load_changes(s: Startup)
+  let folder = noice.app_folder("Task Radar") else
+    return
+  s.file = folder + "/startup history.txt"
+  if exists(s.file)
+    let what = read_file(s.file) else
+      # It may only be locked for now, and saving would lose what is in it.
+      s.file = ""
+      return
+    s.changes = changes_in(what)
+
+# What the two tables show. The newest change is at the top.
+fn fill_startup(s: Startup)
+  s.cells = []
+  for one in s.entries
     let state = "Off"
     if one.on
       state = "On"
     let who = "You"
     if one.everyone
       who = "Everyone"
-    push(out, [copy(one.name), state, who, copy(one.command)])
+    push(s.cells, [copy(one.name), s.lead + state, who, copy(one.command)])
+  s.past = []
+  s.order = []
+  for k in 0..length(s.changes)
+    let i = length(s.changes) - 1 - k
+    let one = s.changes[i]
+    let what = "Switched off"
+    if one.on
+      what = "Switched on"
+    let undo = ""
+    if can_undo(s, i)
+      undo = "Undo"
+    push(s.past, [copy(one.time), copy(one.name), what, undo])
+    push(s.order, i)
+
+# The place of the entry that a change is about, or -1 when it's gone.
+fn entry_of(s: Startup, list: text, id: text) -> int
+  for i, one in s.entries
+    if one.id == id and one.list == list and not one.everyone
+      return i
+  return -1
+
+# Only the last change of an entry, and only while it still holds.
+fn can_undo(s: Startup, which: int) -> bool
+  let one = s.changes[which]
+  let at = entry_of(s, one.list, one.id)
+  return at >= 0 and s.entries[at].on == one.on and is_last(s.changes, which)
+
+# Switches an entry, writes that down, and says what happened.
+fn change_entry(ui: noice.Ui, s: Startup, which: int, on: bool, demo: bool)
+  let one = s.entries[which]
+  let why = ""
+  if demo
+    why = why_not(one)
+    if why == ""
+      one.on = on
+  else
+    why = switch_entry(one, on)
+  if why != ""
+    s.said = why
+    # Shows how it is now.
+    s.read_at = 0
+    return
+  let change = Change(time=time_here(), name=copy(one.name), list=copy(one.list), id=copy(one.id), on=on)
+  let what = f"{one.name} no longer starts with Windows"
+  if on
+    what = f"{one.name} starts with Windows again"
+  s.said = ""
+  let message = noice.notice_with(ui, what, "Undo")
+  s.undo[message] = copy(change)
+  if s.file != "" and exists(s.file)
+    # A second window of Task Radar may have added something.
+    let there = read_file(s.file) else text_of_changes(s.changes)
+    s.changes = changes_in(there)
+  push(s.changes, change)
+  if s.file != ""
+    noice.save_text(s.file, text_of_changes(s.changes)) else problem
+      s.said = f"{what}, but the history can't be saved: {problem.message}"
+  fill_startup(s)
+
+# Brings an entry back to how it was before this change.
+fn undo_change(ui: noice.Ui, s: Startup, change: Change, demo: bool)
+  let at = entry_of(s, change.list, change.id)
+  if at < 0
+    s.said = f"{change.name} isn't among the startup programs any more."
+  else if s.entries[at].on != change.on
+    s.said = f"{change.name} is already back to how it was."
+  else
+    change_entry(ui, s, at, not change.on, demo)
+
+# Without a `key`, because two entries can have the same name.
+fn new_start_table() -> noice.Table
+  return noice.Table(parts=[200.0, 90.0, 90.0, 0.0], sort=0)
+
+fn new_past_table() -> noice.Table
+  return noice.Table(parts=[150.0, 0.0, 120.0, 80.0], fixed=true)
+
+# Reads the list again, and keeps the same entry chosen wherever it is now.
+fn look_at_startup(s: Startup, table: noice.Table, demo: bool)
+  let list = ""
+  let id = ""
+  let everyone = false
+  if table.chosen >= 0 and table.chosen < length(s.entries)
+    let one = s.entries[table.chosen]
+    list = copy(one.list)
+    id = copy(one.id)
+    everyone = one.everyone
+  read_startup(s, demo)
+  table.chosen = -1
+  for i, one in s.entries
+    if id != "" and one.id == id and one.list == list and one.everyone == everyone
+      table.chosen = i
+
+# The row whose cell in this column was clicked in this frame, or -1. Call it right after the table.
+fn clicked_in(ui: noice.Ui, table: noice.Table, me: int, column: int) -> int
+  if not ui.click or ui.over != me or length(table.widths) <= column
+    return -1
+  let left = table.left + 2.0 - table.aside
+  for i in 0..column
+    left += table.widths[i]
+  if ui.mouse_x < left or ui.mouse_x >= left + table.widths[column] or ui.mouse_y < table.rows_top or ui.mouse_y >= table.rows_top + table.high
+    return -1
+  return table.chosen
+
+fn draw_switches(ui: noice.Ui, s: Startup, table: noice.Table)
+  if length(table.widths) < 2
+    return
+  let left = table.left + 2.0 + 8.0 - table.aside + table.widths[0]
+  noice.start_clip(ui, table.left + 2.0, table.rows_top, max(table.w - 12.0, 0.0), table.high)
+  for i in 0..min(length(s.entries), length(table.order))
+    let top = table.rows_top + number(i) * row_high - number(table.at)
+    if top <= table.rows_top - row_high or top >= table.rows_top + table.high
+      continue
+    let one = s.entries[table.order[i]]
+    let back = ui.quiet
+    if one.on
+      back = ui.main
+    let much = 1.0
+    if one.everyone or not one.known
+      much = 0.35
+    noice.round_box(ui, left, top + 4.0, 26.0, 14.0, 7.0, noice.faded(back, much))
+    let knob = left + 7.0
+    if one.on
+      knob = left + 19.0
+    noice.circle(ui, knob, top + 11.0, 5.0, ui.back)
+  noice.end_clip(ui)
+
+# So that the word beside the switch has its place.
+fn room_for_switch(ui: noice.Ui) -> text
+  let space = noice.text_width(ui, " ", 1.0)
+  let out = ""
+  let wide = 0.0
+  while space > 0.0 and wide < 32.0
+    out += " "
+    wide += space
   return out
 
-fn new_start_table() -> noice.Table
-  return noice.Table(parts=[200.0, 70.0, 90.0, 0.0], sort=0, key=0)
+# The button at the top of the page.
+fn startup_button(ui: noice.Ui, s: Startup, table: noice.Table, demo: bool)
+  let some = table.chosen >= 0 and table.chosen < length(s.entries)
+  let what = "Switch off"
+  if some and not s.entries[table.chosen].on
+    what = "Switch on"
+  noice.start_off(ui, not some or why_not(s.entries[table.chosen]) != "")
+  let pressed = noice.button(ui, what)
+  noice.end_off(ui)
+  if some and pressed
+    change_entry(ui, s, table.chosen, not s.entries[table.chosen].on, demo)
 
-fn startup_page(ui: noice.Ui, s: Startup, table: noice.Table, demo: bool)
-  if not s.seen
-    read_startup(s, demo)
+fn startup_page(ui: noice.Ui, s: Startup, table: noice.Table, past: noice.Table, demo: bool)
+  if s.lead == ""
+    s.lead = room_for_switch(ui)
+    s.read_at = 0
+  if s.read_at == 0 or clock() - s.read_at > look_again
+    look_at_startup(s, table, demo)
+  let answer = noice.notice_pressed(ui)
+  if answer != 0 and contains(s.undo, answer)
+    undo_change(ui, s, copy(s.undo[answer]), demo)
+    remove(s.undo, answer)
+  let parts = [0.0]
+  if length(s.past) > 0
+    parts = [0.0, -1.0, 122.0]
+  noice.start_column(ui, parts)
   for i, one in s.entries
     noice.color_cell(table, i, 0, ui.front)
-  noice.table(ui, table, ["Program", "Starts", "For", "What it starts"], s.cells)
-  if noice.context(ui, ["Copy what it starts"]) == 0 and table.chosen >= 0 and table.chosen < length(s.entries)
+  let chosen = table.chosen
+  let me = ui.count
+  let opened = noice.table(ui, table, ["Program", "Starts", "For", "What it starts"], s.cells)
+  draw_switches(ui, s, table)
+  let turn = clicked_in(ui, table, me, 1)
+  # Enter switches the chosen one, and a double click doesn't, because it would do so twice in the column with the switches.
+  if opened and not ui.click
+    turn = table.chosen
+  let does = noice.context(ui, ["Switch on or off", "Copy what it starts"])
+  if does == 0
+    turn = table.chosen
+  if table.chosen != chosen
+    s.said = ""
+  if does == 1 and table.chosen >= 0 and table.chosen < length(s.entries)
     noice.copy_text(s.entries[table.chosen].command)
+  if turn >= 0 and turn < length(s.entries)
+    change_entry(ui, s, turn, not s.entries[turn].on, demo)
+  if length(parts) > 1
+    noice.words(ui, "What you changed here", ui.quiet)
+    for i, row in s.past
+      if row[3] != ""
+        noice.color_cell(past, i, 3, ui.main)
+    me = ui.count
+    opened = noice.table(ui, past, ["When", "Program", "What", ""], s.past)
+    let back = clicked_in(ui, past, me, 3)
+    if opened and not ui.click
+      back = past.chosen
+    if back >= 0 and back < length(s.order) and s.past[back][3] != ""
+      undo_change(ui, s, copy(s.changes[s.order[back]]), demo)
+  noice.end_column(ui)
   let on = 0
   for one in s.entries
     if one.on
       on += 1
-  noice.words(ui, f"{on} of {length(s.entries)} are on. Apps from the Microsoft Store and scheduled tasks aren't in this list.", ui.quiet)
+  let about = f"{on} of {length(s.entries)} are on. Apps from the Microsoft Store and scheduled tasks aren't in this list."
+  if s.said != ""
+    about = s.said
+  else if table.chosen >= 0 and table.chosen < length(s.entries) and why_not(s.entries[table.chosen]) != ""
+    about = why_not(s.entries[table.chosen])
+  noice.words(ui, about, ui.quiet)

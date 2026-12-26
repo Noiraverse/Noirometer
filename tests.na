@@ -4,6 +4,8 @@ use pc
 use program_icons
 use terminal
 use startup
+use registry
+use switches
 use windows
 
 fn made() -> Reader
@@ -192,3 +194,53 @@ fn test_start_list()
   read_startup(s, true)
   expect(length(s.cells) == length(s.entries))
   expect(s.cells[1][1] == "Off" and s.cells[2][2] == "Everyone")
+
+fn value_with(first: int, size: int) -> Value
+  let out = Value(found=true, kind=3, size=size, data=bytes(64))
+  put_byte(out.data, 0, first)
+  return out
+
+fn test_known_states()
+  expect(is_known(Value()) and not says_off(Value()))
+  expect(is_known(value_with(2, 12)) and not says_off(value_with(6, 12)))
+  expect(is_known(value_with(7, 12)) and says_off(value_with(3, 12)))
+  # Longer, shorter, of another kind, a number that no Windows has written so far, and one that couldn't be read.
+  expect(not is_known(value_with(3, 8)) and not is_known(value_with(3, 16)))
+  expect(not is_known(value_with(9, 12)))
+  let words = value_with(3, 12)
+  words.kind = 1
+  expect(not is_known(words) and not is_known(Value(trouble=5)))
+
+# The same as the Task Manager of Windows wrote for these.
+fn test_switched()
+  expect(get_int32(switched(Value(), true), 0) == 2)
+  for first in [0, 1, 2, 3]
+    expect(get_int32(switched(value_with(first, 12), true), 0) == 2)
+  expect(get_int32(switched(value_with(4, 12), true), 0) == 6)
+  expect(get_int32(switched(value_with(7, 12), true), 0) == 6)
+  let on = switched(value_with(7, 12), true)
+  expect(length(on) == 12 and get_int32(on, 4) == 0 and get_int32(on, 8) == 0)
+
+fn test_history()
+  let changes = [Change(time="2026-12-26 10:50", name="A\tb\\n", list="Run", id="A\tb\\n"), Change(time="2026-12-26 10:51", name="Trà", list="StartupFolder", id="Trà.lnk", on=true)]
+  let again = changes_in(text_of_changes(changes) + "not a change\n")
+  expect(length(again) == 2)
+  expect(again[0].name == "A\tb\\n" and again[0].id == again[0].name and not again[0].on)
+  expect(again[1].id == "Trà.lnk" and again[1].on and again[1].time == "2026-12-26 10:51")
+  let many: [Change] = []
+  for i in 0..600
+    push(many, Change(name=f"{i}", id=f"{i}"))
+  again = changes_in(text_of_changes(many))
+  expect(length(again) == 500 and again[0].name == "100")
+
+fn test_only_last_change()
+  let s = Startup()
+  read_startup(s, true)
+  push(s.changes, Change(name="Music", list="Run", id="Music", on=true), Change(name="Music", list="Run", id="Music"))
+  # It's on, so the last change doesn't hold any more, and the one before isn't the last.
+  expect(not can_undo(s, 0) and not can_undo(s, 1))
+  s.entries[0].on = false
+  expect(not can_undo(s, 0) and can_undo(s, 1))
+  # Those for everyone are never the ones that were switched here.
+  push(s.changes, Change(name="Backup", list="Run", id="Backup", on=true))
+  expect(not can_undo(s, 2) and why_not(s.entries[2]) != "" and why_not(s.entries[0]) == "")

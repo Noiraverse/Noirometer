@@ -1,0 +1,93 @@
+# Reads and writes the registry of Windows.
+use windows
+
+library "advapi32.dll"
+  fn open_key(root: int, path: bytes, more: int32, rights: int32, key: bytes) -> int32 = "RegOpenKeyExW"
+  fn value_at(key: int, which: int32, name: bytes, name_size: bytes, more: int, kind: bytes, data: bytes, size: bytes) -> int32 = "RegEnumValueW"
+  fn value_of(key: int, name: bytes, more: int, kind: bytes, data: bytes, size: bytes) -> int32 = "RegQueryValueExW"
+  fn close_key(key: int) -> int32 = "RegCloseKey"
+  fn make_key(root: int, path: bytes, more: int32, kind: int, options: int32, rights: int32, safety: int, key: bytes, made: bytes) -> int32 = "RegCreateKeyExW"
+  fn set_value(key: int, name: bytes, more: int32, kind: int32, data: bytes, size: int32) -> int32 = "RegSetValueExW"
+
+const for_me = -2147483647
+const for_all = -2147483646
+
+# What a value holds: its bytes, and which kind it is. `found` is false when it isn't there, and `trouble` is the number that
+# Windows gave when it couldn't be read.
+record Value found=false kind=0 data:bytes size=0 trouble=0
+
+# Text as Windows wants it, with two zeros at its end.
+fn wide_letters(what: text) -> bytes
+  let out = bytes(length(what) * 2 + 2)
+  let i = 0
+  let at = 0
+  while i < length(what)
+    let c = what[i]
+    let more = 0
+    if c >= 240
+      c = c - 240
+      more = 3
+    else if c >= 224
+      c = c - 224
+      more = 2
+    else if c >= 192
+      c = c - 192
+      more = 1
+    i += 1
+    for k in 0..more
+      if i < length(what)
+        c = c * 64 + what[i] - 128
+        i += 1
+    if c >= 65536
+      let high = 55296 + (c - 65536) // 1024
+      put_byte(out, at, high % 256)
+      put_byte(out, at + 1, high // 256)
+      at += 2
+      c = 56320 + (c - 65536) % 1024
+    put_byte(out, at, c % 256)
+    put_byte(out, at + 1, c // 256)
+    at += 2
+  return out
+
+# 0 when there is no such key.
+fn key_at(root: int, path: text, side: int) -> int
+  let out = bytes(8)
+  # Reading only (131097), and which side of the registry: 256 for the usual one, 512 for that of 32-bit programs.
+  if open_key(root, wide_letters(path), 0, 131097 + side, out) != 0
+    return 0
+  return int64_at(out, 0)
+
+# One value of a key, with up to 64 KB.
+fn read_value(root: int, path: text, side: int, name: text) -> Value
+  let out = Value()
+  let into = bytes(8)
+  let result = open_key(root, wide_letters(path), 0, 131097 + side, into)
+  if result == 0
+    let key = int64_at(into, 0)
+    let kind = bytes(4)
+    let size = bytes(4)
+    out.data = bytes(65536)
+    put_int32(size, 0, 65536)
+    result = value_of(key, wide_letters(name), 0, kind, out.data, size)
+    close_key(key)
+    if result == 0
+      out.found = true
+      out.kind = get_int32(kind, 0)
+      out.size = get_int32(size, 0)
+  # 2 is that there is none.
+  if result != 0 and result != 2
+    out.trouble = result
+  return out
+
+# Writes a value of plain bytes, and makes its key when there is none yet. Gives 0, or the number of what went wrong.
+fn put_value(root: int, path: text, name: text, data: bytes) -> int
+  let into = bytes(8)
+  # 2 is the right to set values, and 256 the usual side of the registry.
+  let result = make_key(root, wide_letters(path), 0, 0, 0, 2 + 256, 0, into, bytes(4))
+  if result != 0
+    return result
+  let key = int64_at(into, 0)
+  # 3 is plain bytes.
+  result = set_value(key, wide_letters(name), 0, 3, data, length(data))
+  close_key(key)
+  return result

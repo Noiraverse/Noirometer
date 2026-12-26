@@ -55,6 +55,7 @@ Filename: "{app}\TaskRadar.exe"; Description: "{cm:LaunchProgram,Task Radar}"; F
 [UninstallDelete]
 ; What it keeps for the next time, such as the place of its window.
 Type: files; Name: "{userappdata}\Task Radar\settings.txt"
+Type: files; Name: "{userappdata}\Task Radar\startup history.txt"
 Type: dirifempty; Name: "{userappdata}\Task Radar"
 
 [Code]

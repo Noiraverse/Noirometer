@@ -4,11 +4,14 @@ name: Startup
 on:
   push:
     branches: [main]
-    paths: ["startup*.na", "release/startup.ps1", ".github/workflows/startup.yml"]
+    paths: [startup.na, switches.na, registry.na, release/startup.ps1, ".github/workflows/startup.yml"]
   workflow_dispatch:
 
 permissions:
   contents: read
+
+env:
+  NOICE_QUIET: 1
 
 jobs:
   compare:
@@ -21,10 +24,23 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+      - name: Get Noice 0.1.0
+        uses: actions/checkout@v7
+        with:
+          repository: Noiraverse/Noice
+          ref: 0ec3298f901a6f9c5efc2d443d37a046b4e39cf5c066cee96d32344d55cc8bb4
+          path: build/noice
+      - name: Get Noira 0.3.0 and build
+        shell: bash
+        run: |
+          cp -r build/noice/libraries libraries
+          curl -fsSL -o build/noira.exe https://github.com/Noiraverse/Noira/releases/download/compiler-v0.3.0/noira.exe
+          echo "7415b3b3fbc98e7d3ce251994153f5f8437fee42864f3115858a6ca04be58a47  build/noira.exe" | sha256sum -c -
+          build/noira.exe build main.na --window --out build/TaskRadar.exe
       - run: release/startup.ps1
         shell: powershell
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: startup-${{ matrix.os }}
-          path: build
+          path: build/startup
