@@ -1,0 +1,30 @@
+# Compares how Task Radar reads and switches startup programs with what Windows itself does, on each Windows that GitHub has.
+name: Startup
+
+on:
+  push:
+    branches: [main]
+    paths: ["startup*.na", "release/startup.ps1", ".github/workflows/startup.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: compare (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: release/startup.ps1
+        shell: powershell
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: startup-${{ matrix.os }}
+          path: build
