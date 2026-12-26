@@ -26,8 +26,8 @@ DefaultDirName={autopf}\Noirometer
 DisableDirPage=auto
 DisableProgramGroupPage=yes
 DisableReadyPage=yes
-; A new version closes the old one if it is open. Nothing in it can be lost.
-CloseApplications=force
+; PrepareToInstall closes Noirometer. Windows' own way fails on ARM, because it also wants to end a service that has the file open.
+CloseApplications=no
 WizardStyle=modern
 SetupIconFile=noirometer.ico
 UninstallDisplayIcon={app}\noirometer.exe
@@ -58,6 +58,31 @@ Type: files; Name: "{userappdata}\Noirometer\settings.txt"
 Type: dirifempty; Name: "{userappdata}\Noirometer"
 
 [Code]
+function FindWindow(Kind, Title: String): HWND;
+  external 'FindWindowW@user32.dll stdcall';
+
+{ A new version closes the old one if it is open. Nothing in it can be lost. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Tries: Integer;
+  Window: HWND;
+begin
+  Result := '';
+  Tries := 0;
+  while CheckForMutexes('NoirometerIsOpen') do begin
+    if Tries = 50 then begin
+      Result := 'Noirometer is still open. Close it, and then try again.';
+      Exit;
+    end;
+    { Every window of Noice is of the kind Noice. 16 is WM_CLOSE. }
+    Window := FindWindow('Noice', 'Noirometer');
+    if Window <> 0 then
+      PostMessage(Window, 16, 0, 0);
+    Sleep(100);
+    Tries := Tries + 1;
+  end;
+end;
+
 function InitializeUninstall(): Boolean;
 begin
   Result := True;
