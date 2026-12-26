@@ -41,10 +41,10 @@ library "gdi32.dll"
 library "shell32.dll"
   fn shell_open(window: int, verb: int, what: bytes, more: int, folder: int, show: int32) -> int = "ShellExecuteW"
 
-# The uninstaller looks for this name, in release/noirometer.iss, because Windows can't delete a program that is open. It is gone
+# The uninstaller looks for this name, in release/task_radar.iss, because Windows can't delete a program that is open. It is gone
 # when the program ends.
 fn say_open()
-  let name = "NoirometerIsOpen"
+  let name = "TaskRadarIsOpen"
   let wide = bytes(length(name) * 2 + 2)
   for i in 0..length(name)
     put_byte(wide, i * 2, name[i])
@@ -153,7 +153,7 @@ fn end_windows(p: Program) -> text
   let process = open_process(4097, 0, p.id)
   if process == 0
     if last_error() == 5
-      return f"Windows doesn't allow ending {p.name}. Noirometer would have to run as administrator."
+      return f"Windows doesn't allow ending {p.name}. Task Radar would have to run as administrator."
     return ""
   let why = ""
   let born = bytes(8)

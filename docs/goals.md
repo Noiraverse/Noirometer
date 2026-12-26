@@ -1,6 +1,6 @@
 # Goals
 
-These are the numbers Noirometer should reach on an ordinary Windows PC with about 300 processes.
+These are the numbers Task Radar should reach on an ordinary Windows PC with about 300 processes.
 
 | What | Goal | Measured |
 |---|---|---|
@@ -21,14 +21,14 @@ The script in [race/](../race) ran with `-Locked`, on the same PC and a hidden d
 
 | | Window opens | Private memory | Processor, of one core | Memory with 500 more programs | Processor with 500 more |
 |---|---|---|---|---|---|
-| Noirometer 0.0.15 | 41 ms | 14.6 MB | 0.39% | 15.7 MB | 0.43% |
-| Noirometer 0.0.15 in the terminal | 49 ms | 5.3 MB | 0.52% | 6.3 MB | 0.59% |
+| Task Radar 0.0.15 | 41 ms | 14.6 MB | 0.39% | 15.7 MB | 0.43% |
+| Task Radar 0.0.15 in the terminal | 49 ms | 5.3 MB | 0.52% | 6.3 MB | 0.59% |
 | btop4win | 48 ms | 11.9 MB | 2.70% | 13.3 MB | 3.81% |
 | System Informer | 203 ms | 47.2 MB | 0.96% | 127.2 MB | 1.55% |
 
 These are middle values of 8 starts, and of 2 runs for memory and processor. With 500 more programs there was only one run. The two in the terminal include Windows' console, whose window opens before the list is in it. System Informer shows much more about each program. WinRust's Task Manager didn't start on this Windows (error 0xC0000139), so it's missing. The icons came after this version. They added about 1.3 MB.
 
-| Project | What it does well | Where Noirometer can win |
+| Project | What it does well | Where Task Radar can win |
 |---|---|---|
 | [System Informer](https://github.com/winsiderss/systeminformer) | Shows nearly everything about a process: handles, modules, threads, memory | Much less to learn. It won't match that depth |
 | [btop4win](https://github.com/aristocratos/btop4win) | A whole PC on one screen in the terminal | A normal window, for people who don't use a terminal |

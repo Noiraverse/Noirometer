@@ -1,4 +1,4 @@
-# Noirometer in a terminal, with the same list as in the window. It needs neither Noice nor SDL3.
+# Task Radar in a terminal, with the same list as in the window. It needs neither Noice nor SDL3.
 use programs
 use windows
 use linux
@@ -33,7 +33,7 @@ fn main()
   s.linux = LinuxTerminal()
   s.windows = WindowsTerminal()
   if not open_screen(s)
-    print_error("Noirometer needs a terminal here. For a window, start `noirometer`.")
+    print_error("Task Radar needs a terminal here. For a window, start `TaskRadar`.")
     exit(1)
   let r = Reader()
   let pc = Pc()
@@ -433,7 +433,7 @@ fn draw(s: Screen, v: View, r: Reader, pc: Pc)
   let w = max(20, s.w)
   let out: [text] = []
   if s.w < 60 or s.h < 8
-    push(out, fit("Noirometer needs 60 columns and 8 lines", s.w, false))
+    push(out, fit("Task Radar needs 60 columns and 8 lines", s.w, false))
     show_lines(s, out)
     return
   let half = (w - 5) // 2

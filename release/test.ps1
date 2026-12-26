@@ -1,4 +1,4 @@
-# Installs Noirometer as a person would, uses it, installs it again over the open window, and takes it away.
+# Installs Task Radar as a person would, uses it, installs it again over the open window, and takes it away.
 # It changes the PC it runs on, so it is meant for the computers of GitHub: release/test.ps1 -From FOLDER -Out FOLDER
 param([string]$From = "build", [string]$Out = "build")
 $ErrorActionPreference = "Stop"
@@ -6,12 +6,12 @@ $ErrorActionPreference = "Stop"
 $env:NOICE_QUIET = "1"
 
 $version = (Get-Content "$PSScriptRoot/../version.txt").Trim()
-$setup = (Resolve-Path "$From/Noirometer-Setup.exe").Path
-$single = (Resolve-Path "$From/noirometer.exe").Path
-$folder = "$env:LOCALAPPDATA\Programs\Noirometer"
-$app = "$folder\noirometer.exe"
-$shortcut = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Noirometer.lnk"
-$settings = "$env:APPDATA\Noirometer\settings.txt"
+$setup = (Resolve-Path "$From/TaskRadar-Setup.exe").Path
+$single = (Resolve-Path "$From/TaskRadar.exe").Path
+$folder = "$env:LOCALAPPDATA\Programs\Task Radar"
+$app = "$folder\TaskRadar.exe"
+$shortcut = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Task Radar.lnk"
+$settings = "$env:APPDATA\Task Radar\settings.txt"
 $entry = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{8F0B1D52-6C0E-4B7B-9C39-5A1D2E7F4C16}_is1"
 $silent = "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
 
@@ -32,11 +32,11 @@ function Open-App {
   $null = $process.Handle
   for ($i = 0; $i -lt 100; $i++) {
     $process.Refresh()
-    if ($process.HasExited) { throw "FAILED: Noirometer ended with $($process.ExitCode)" }
+    if ($process.HasExited) { throw "FAILED: Task Radar ended with $($process.ExitCode)" }
     if ($process.MainWindowHandle -ne 0) { break }
     Start-Sleep -Milliseconds 100
   }
-  Check "the window is called $($process.MainWindowTitle)" ($process.MainWindowTitle -eq "Noirometer")
+  Check "the window is called $($process.MainWindowTitle)" ($process.MainWindowTitle -eq "Task Radar")
   return $process
 }
 
@@ -49,7 +49,7 @@ function Save-Screen([string]$name) {
 }
 
 $about = (Get-Item $single).VersionInfo
-Check "the single exe says it is $($about.ProductName) $($about.ProductVersion)" ($about.ProductName -eq "Noirometer" -and $about.ProductVersion -eq $version)
+Check "the single exe says it is $($about.ProductName) $($about.ProductVersion)" ($about.ProductName -eq "Task Radar" -and $about.ProductVersion -eq $version)
 
 # The single exe works from any folder. This also prints how much it needs.
 $said = "$Out/measure.txt"

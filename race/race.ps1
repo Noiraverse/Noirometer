@@ -143,15 +143,15 @@ function New-Rival($name, $file, $words, $names, $note) {
   [pscustomobject]@{ Name = $name; File = $file; Words = $words; Names = $names; Note = $note }
 }
 $rivals = @(
-  (New-Rival "Noirometer" "$here\rivals\noirometer\noirometer.exe" "" @("noirometer.exe") "built from this repository"),
+  (New-Rival "Task Radar" "$here\rivals\taskradar\TaskRadar.exe" "" @("TaskRadar.exe") "built from this repository"),
   (New-Rival "Windows Task Manager" "$env:SystemRoot\System32\taskmgr.exe" "" @("Taskmgr.exe") "comes with Windows"),
   (New-Rival "System Informer" "$here\rivals\systeminformer\SystemInformer.exe" "-settings `"$here\rivals\si-settings.json`"" @("SystemInformer.exe") "from its portable ZIP, without its first question, online checks and update check"),
   (New-Rival "WinRust Task Manager" "$here\rivals\winrust\rtaskmgr-win32.exe" "" @("rtaskmgr-win32.exe") "built by us from its source, not installed"),
   (New-Rival "btop4win" "$env:SystemRoot\System32\conhost.exe" "`"$here\rivals\btop4win\btop4win.exe`"" @("btop4win.exe", "conhost.exe") "in the plain console of Windows, whose memory and work are counted too"),
-  (New-Rival "Terminal version of Noirometer" "$env:SystemRoot\System32\conhost.exe" "`"$here\rivals\noirometer-terminal\noirometer-terminal.exe`"" @("noirometer-terminal.exe", "conhost.exe") "in the plain console of Windows, whose memory and work are counted too")
+  (New-Rival "Terminal version of Task Radar" "$env:SystemRoot\System32\conhost.exe" "`"$here\rivals\taskradar-terminal\taskradar-terminal.exe`"" @("taskradar-terminal.exe", "conhost.exe") "in the plain console of Windows, whose memory and work are counted too")
 )
 # These two run in the console, so their own file isn't the one that is started.
-$inConsole = @{ "btop4win" = "$here\rivals\btop4win\btop4win.exe"; "Terminal version of Noirometer" = "$here\rivals\noirometer-terminal\noirometer-terminal.exe" }
+$inConsole = @{ "btop4win" = "$here\rivals\btop4win\btop4win.exe"; "Terminal version of Task Radar" = "$here\rivals\taskradar-terminal\taskradar-terminal.exe" }
 if ($Locked) { $rivals = @($rivals | Where-Object { $_.Name -notlike "Windows*" }) }
 if ($Only) { $rivals = @($rivals | Where-Object { $_.Name -like "*$Only*" }) }
 $rivals = @($rivals | Where-Object {

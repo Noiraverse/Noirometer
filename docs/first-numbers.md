@@ -54,10 +54,10 @@ The terminal around btop isn't in these numbers.
 
 Nothing of this is measured yet. This is only the plan.
 
-`race/race.ps1` measures Noirometer, Windows Task Manager, System Informer, WinRust's Task Manager and btop4win in turn:
+`race/race.ps1` measures Task Radar, Windows Task Manager, System Informer, WinRust's Task Manager and btop4win in turn:
 
 - **Opening**, 8 times each after a first one that is kept apart. It takes pictures of the window all the time. The names count as readable when the picture has 40% of the detail that it has 3 seconds later, and the list as filled in at 90%, because some programs add user names and descriptions afterwards. `detail.csv` has every step, and the last picture of the first round is saved.
-- **Memory** (private working set) after 20 seconds, and **processor time** over a minute, in a window of 1200 x 800. The time comes from the cycles that Windows counts for each program. Its usual times go in ticks of about 16 ms and showed 0 for Noirometer over a whole minute.
+- **Memory** (private working set) after 20 seconds, and **processor time** over a minute, in a window of 1200 x 800. The time comes from the cycles that Windows counts for each program. Its usual times go in ticks of about 16 ms and showed 0 for Task Radar over a whole minute.
 - The same with 500 and 2,000 more programs, and the reader in Noira and Rust beside it.
 - **Size** on the disk.
 
@@ -67,7 +67,7 @@ It needs administrator rights, because Windows Task Manager runs with them. It i
 
 `-Locked` is for a PC whose screen is locked, and needs no administrator rights. It leaves out Windows Task Manager and the pictures, and measures the size, the time until there is a window, the memory and the processor time. Programs may draw less behind a locked screen, so that is only a first look.
 
-Noirometer itself goes into `rivals/noirometer`. Its terminal version goes into `rivals/noirometer-terminal`. Two rivals have to be downloaded first, from their own release pages:
+Task Radar itself goes into `rivals/taskradar`. Its terminal version goes into `rivals/taskradar-terminal`. Two rivals have to be downloaded first, from their own release pages:
 
 - [System Informer](https://github.com/winsiderss/systeminformer/releases), the portable ZIP, into `rivals/systeminformer`
 - [btop4win](https://github.com/aristocratos/btop4win/releases) into `rivals/btop4win`. Its page says that Windows 11 may wrongly take it for a virus.

@@ -1,16 +1,16 @@
-<p align="center"><img src="assets/logo/noirometer_logo.png" alt="Noirometer logo: a cream cat sitting inside a grey dial" width="320"></p>
+<p align="center"><img src="assets/logo/task_radar_logo.png" alt="The logo: a cream cat sitting inside a grey dial" width="320"></p>
 
-# Noirometer
+# Task Radar
 
 An open-source task manager, for Windows first, made with [Noira](https://github.com/Noiraverse/Noira) and [Noice](https://github.com/Noiraverse/Noice).
 
-![Noirometer with a list of programs and three small charts](assets/pictures/noirometer.png)
+![Task Radar with a list of programs and three small charts](assets/pictures/task_radar.png)
 
 ![Charts for each core, the network and the graphics card](assets/pictures/charts.png)
 
-Everything in these pictures is made up. `noirometer --demo` shows the same.
+Everything in these pictures is made up. `TaskRadar --demo` shows the same.
 
-**Status:** early work. The window is for Windows 10 and 11. On Linux there is a version for the terminal. There is no download yet. [docs/goals.md](docs/goals.md) has a first comparison with other task managers.
+**Status:** early work. The window is for Windows 10 and 11. On Linux there is a version for the terminal. The first beta comes soon. [docs/goals.md](docs/goals.md) has a first comparison with other task managers.
 
 ## What it does
 
@@ -36,21 +36,21 @@ There is also a small version for the terminal, with the list, sorting, search, 
 You need Noira 0.3.0 or later, and Noice 0.1.0 for the window.
 
 1. Copy Noice's `libraries` folder into this one.
-2. `noira build main.na --window --out noirometer.exe`
+2. `noira build main.na --window --out TaskRadar.exe`
 
 That makes one file, which needs nothing beside it. From Linux, add `--for windows`.
 
 For the installer, on Windows and with [Inno Setup 6](https://jrsoftware.org/isinfo.php):
 
-1. `noira build main.na --window --out build/noirometer.exe`
-2. `noira run release/label.na build/noirometer.exe` puts the icon and the version into it.
-3. `ISCC release\noirometer.iss` makes `build\Noirometer-Setup.exe`.
+1. `noira build main.na --window --out build/TaskRadar.exe`
+2. `noira run release/label.na build/TaskRadar.exe` puts the icon and the version into it.
+3. `ISCC release\task_radar.iss` makes `build\TaskRadar-Setup.exe`.
 
 GitHub does all of this for every change, and installs the result on Windows Server 2022 and 2025 and on Windows 11 for ARM.
 
-The terminal version doesn't need Noice: `noira build terminal.na --out noirometer-terminal`
+The terminal version doesn't need Noice: `noira build terminal.na --out taskradar-terminal`
 
-`noira test tests.na` runs the tests. `noirometer --measure` works for 35 seconds, prints how much processor time the app itself needs and for what, and closes.
+`noira test tests.na` runs the tests. `TaskRadar --measure` works for 35 seconds, prints how much processor time the app itself needs and for what, and closes.
 
 ## What is here
 
@@ -60,7 +60,7 @@ The terminal version doesn't need Noice: `noira build terminal.na --out noiromet
 | `programs.na` | The list: adding up, sorting out, searching |
 | `windows.na`, `linux.na` | What asks the system |
 | `pc.na`, `charts.na` | Each core, the network and the graphics card, and their charts |
-| `terminal.na` | Noirometer in a terminal. `terminal_linux.na` and `terminal_windows.na` read its keys, and `words.na` has its texts |
+| `terminal.na` | Task Radar in a terminal. `terminal_linux.na` and `terminal_windows.na` read its keys, and `words.na` has its texts |
 | `acts.na` | Ending a program, and asking about it |
 | `demo.na` | The made-up programs |
 | `measure.na` | Counts the app's own processor time |
@@ -71,7 +71,7 @@ The terminal version doesn't need Noice: `noira build terminal.na --out noiromet
 
 ## The name
 
-"Noirometer" puts "noir" in front of "meter": it measures what your PC is busy with, as a thermometer does with the heat. The logo is a placeholder for now.
+Task Radar keeps an eye on what your PC is busy with. Until version 0.0.22 it was called Noirometer. The logo is a placeholder for now.
 
 ## License
 

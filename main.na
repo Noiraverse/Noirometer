@@ -1,4 +1,4 @@
-# Noirometer: shows what the PC is busy with, and ends programs.
+# Task Radar: shows what the PC is busy with, and ends programs.
 use noice
 use programs
 use windows
@@ -50,15 +50,15 @@ fn main()
       refresh(app, r)
       read_whole(app, pc) else
         break
-  let window = noice.open_quick("Noirometer", 860, 620)
+  let window = noice.open_quick("Task Radar", 860, 620)
   noice.set_smallest(window, 520, 360)
   let ui = noice.Ui()
   app.light = noice.system_is_light()
   if app.light
     noice.set_theme(ui, noice.light_theme())
-  let kept = "Noirometer"
+  let kept = "Task Radar"
   if app.demo
-    kept = "Noirometer demo"
+    kept = "Task Radar demo"
   let settings = noice.open_settings(window, kept)
   if not app.demo
     keep_choices(app, table, settings, false)

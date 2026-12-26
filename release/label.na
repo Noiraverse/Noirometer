@@ -1,5 +1,5 @@
-# Puts the icon, the version and a manifest into noirometer.exe, because Noira doesn't write any of them. Windows only.
-# Start it in the folder of the project: `noira run release/label.na build/noirometer.exe`
+# Puts the icon, the version and a manifest into TaskRadar.exe, because Noira doesn't write any of them. Windows only.
+# Start it in the folder of the project: `noira run release/label.na build/TaskRadar.exe`
 
 library "kernel32.dll"
   fn begin_update(file: bytes, clean: int32) -> int = "BeginUpdateResourceW"
@@ -80,7 +80,7 @@ fn version_block(version: text) -> [int] or mistake
   # No flags, for Windows NT, a program, and no time.
   for n in [63, 0, 262148, 1, 0, 0, 0]
     push_int32(fixed, n)
-  let texts = [text_block("CompanyName", "Noiraverse"), text_block("FileDescription", "Noirometer"), text_block("FileVersion", version), text_block("InternalName", "noirometer"), text_block("LegalCopyright", "Apache License 2.0"), text_block("OriginalFilename", "noirometer.exe"), text_block("ProductName", "Noirometer"), text_block("ProductVersion", version)]
+  let texts = [text_block("CompanyName", "Noiraverse"), text_block("FileDescription", "Task Radar"), text_block("FileVersion", version), text_block("InternalName", "TaskRadar"), text_block("LegalCopyright", "Apache License 2.0"), text_block("OriginalFilename", "TaskRadar.exe"), text_block("ProductName", "Task Radar"), text_block("ProductVersion", version)]
   # 040904B0 is English in Unicode, and so are the two numbers after it.
   let strings = block("StringFileInfo", true, 0, [], [block("040904B0", true, 0, [], texts)])
   let languages = block("VarFileInfo", true, 0, [], [block("Translation", false, 4, [9, 4, 176, 4], [])])
@@ -122,8 +122,8 @@ fn main()
   let file = args()[0]
   let version = trim(try read_file("version.txt"))
   let about = try version_block(version)
-  let picture = try read_file("release/noirometer.ico")
-  let words = try read_file("release/noirometer.manifest")
+  let picture = try read_file("release/task_radar.ico")
+  let words = try read_file("release/task_radar.manifest")
   let path: [int] = []
   push_wide(path, file)
   let into = begin_update(bytes_of(path), 0)

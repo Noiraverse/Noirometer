@@ -1,4 +1,4 @@
-# Tests and builds Noirometer, and installs it on three kinds of Windows. A tag such as v0.1.0 also publishes what was built.
+# Tests and builds Task Radar, and installs it on three kinds of Windows. A tag such as v0.1.0 also publishes what was built.
 name: CI
 
 on:
@@ -41,19 +41,19 @@ jobs:
         if: github.ref_type == 'tag'
         run: test "$GITHUB_REF_NAME" = "v$(tr -d '\r\n' < version.txt)"
       - run: build/noira.exe test tests.na
-      - run: build/noira.exe build main.na --window --out build/noirometer.exe
-      - run: build/noira.exe run release/label.na build/noirometer.exe
+      - run: build/noira.exe build main.na --window --out build/TaskRadar.exe
+      - run: build/noira.exe run release/label.na build/TaskRadar.exe
       - name: Make the installer
-        run: MSYS2_ARG_CONV_EXCL='*' "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Q 'release\noirometer.iss'
+        run: MSYS2_ARG_CONV_EXCL='*' "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Q 'release\task_radar.iss'
       - name: Put together what gets published
         run: |
           mkdir build/release
-          cp build/noirometer.exe build/Noirometer-Setup.exe libraries/noice/NOTICES.txt build/release
+          cp build/TaskRadar.exe build/TaskRadar-Setup.exe libraries/noice/NOTICES.txt build/release
           cd build/release
           sha256sum --text *.exe | tee SHA256SUMS.txt
       - uses: actions/upload-artifact@v7
         with:
-          name: noirometer
+          name: task-radar
           path: build/release
 
   install:
@@ -69,7 +69,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          name: noirometer
+          name: task-radar
           path: build
       - run: release/test.ps1
         shell: pwsh
@@ -93,12 +93,12 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          name: noirometer
+          name: task-radar
           path: build
       # Versions below 1.0 are betas.
       - run: |
           beta=
           case "$GITHUB_REF_NAME" in v0.*) beta=--prerelease ;; esac
-          gh release create "$GITHUB_REF_NAME" build/* --verify-tag $beta --title "Noirometer ${GITHUB_REF_NAME#v}" --notes-file "release/notes/$GITHUB_REF_NAME.md"
+          gh release create "$GITHUB_REF_NAME" build/* --verify-tag $beta --title "Task Radar ${GITHUB_REF_NAME#v}" --notes-file "release/notes/$GITHUB_REF_NAME.md"
         env:
           GH_TOKEN: ${{ github.token }}

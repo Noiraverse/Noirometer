@@ -1,4 +1,4 @@
-# Where Noirometer's own processor time goes. `noirometer --measure` works for 30 seconds, prints that and closes.
+# Where Task Radar's own processor time goes. `TaskRadar --measure` works for 30 seconds, prints that and closes.
 use windows
 
 library "kernel32.dll"
