@@ -3,7 +3,7 @@
 use noice
 
 # The same as in version.txt, which a test looks at.
-const own_version = "0.1.15"
+const own_version = "0.1.16"
 const list_address = "https://api.github.com/repos/Noiraverse/TaskRadar/releases?per_page=10"
 const page_address = "https://github.com/Noiraverse/TaskRadar/releases/tag/v"
 const home_address = "https://github.com/Noiraverse/TaskRadar"

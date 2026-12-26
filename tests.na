@@ -247,7 +247,7 @@ fn test_only_last_change()
   expect(not can_undo(s, 2) and why_not(s.entries[2]) != "" and why_not(s.entries[0]) == "")
 
 fn test_own_version()
-  expect(trim(read_file("version.txt")) == own_version)
+  expect(trim(try read_file("version.txt")) == own_version)
 
 fn test_newer()
   expect(is_newer("0.1.10", "0.1.9") and is_newer("v1.0.0", "0.9.9") and is_newer("0.2.0", "0.1.14"))
@@ -257,6 +257,6 @@ fn test_newer()
 
 fn test_newest()
   let body = "[{\"tag_name\": \"v0.1.9\"}, {\"tag_name\": \"v0.1.14\", \"name\": \"x\"}, {\"tag_name\": \"test\"}]"
-  expect(newest_in(body) == "0.1.14")
+  expect(try newest_in(body) == "0.1.14")
   let none_there = newest_in("{\"message\": \"API rate limit exceeded\"}") else "a mistake"
   expect(none_there == "a mistake")
