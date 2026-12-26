@@ -1,6 +1,6 @@
 # Where it stopped, and what comes next
 
-Version 0.0.23, right before the first beta. GitHub builds it, installs it on three kinds of Windows, and publishes it when a tag such as `v0.1.0` is pushed. Its text for the release page is in `release/notes`. The window uses Noice 0.1.0, which has no SDL and only opens windows on Windows for now.
+The beta, version 0.1.0. GitHub builds it, installs it on three kinds of Windows, and publishes it when a tag such as `v0.1.0` is pushed. Its text for the release page is in `release/notes`. The window uses Noice 0.1.0, which has no SDL and only opens windows on Windows for now.
 
 ## The terminal version against btop
 

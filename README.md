@@ -10,7 +10,16 @@ An open-source task manager, for Windows first, made with [Noira](https://github
 
 Everything in these pictures is made up. `TaskRadar --demo` shows the same.
 
-**Status:** early work. The window is for Windows 10 and 11. On Linux there is a version for the terminal. The first beta comes soon. [docs/goals.md](docs/goals.md) has a first comparison with other task managers.
+**Status:** beta. The window is for Windows 10 and 11. On Linux there is a version for the terminal, which you have to build yourself.
+
+## Get it
+
+[Download the newest version](https://github.com/Noiraverse/TaskRadar/releases) and open one of these two:
+
+- `TaskRadar-Setup.exe` installs it, with an entry in the Start menu. It needs no administrator, and you can remove it under Settings > Apps.
+- `TaskRadar.exe` is the same program in one file, and runs without installing.
+
+The files aren't signed yet, so Windows will probably say "Windows protected your PC". Choose "More info" and then "Run anyway".
 
 ## What it does
 
