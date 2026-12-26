@@ -1,0 +1,5 @@
+# A startup program for release/startup.ps1, which writes a file to show that Windows has started it.
+fn main()
+  write_file(args()[0], "started") else problem
+    print_error(problem.message)
+    exit(1)

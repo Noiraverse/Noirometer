@@ -37,6 +37,7 @@ jobs:
           curl -fsSL -o build/noira.exe https://github.com/Noiraverse/Noira/releases/download/compiler-v0.3.0/noira.exe
           echo "7415b3b3fbc98e7d3ce251994153f5f8437fee42864f3115858a6ca04be58a47  build/noira.exe" | sha256sum -c -
           build/noira.exe build main.na --window --out build/TaskRadar.exe
+          build/noira.exe build release/started.na --out build/started.exe
       - run: release/startup.ps1
         shell: powershell
       - uses: actions/upload-artifact@v7
