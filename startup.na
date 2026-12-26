@@ -302,6 +302,8 @@ fn startup_page(ui: noice.Ui, s: Startup, table: noice.Table, past: noice.Table,
       back = past.chosen
     if back >= 0 and back < length(s.order) and s.past[back][3] != ""
       undo_change(s, copy(s.changes[s.order[back]]), demo)
+      # The newest change is a new row at the top now.
+      past.chosen = -1
   noice.end_column(ui)
   let on = 0
   for one in s.entries

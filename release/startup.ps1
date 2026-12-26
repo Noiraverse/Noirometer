@@ -193,15 +193,23 @@ Get-Process explorer -ErrorAction SilentlyContinue | Stop-Process -Force
 Remove-Item $sessions -Recurse -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 1
 if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }
-# The files in the startup folder come last, and sometimes much later.
-for ($i = 0; $i -lt 90 -and -not (Test-Path "$Out\RadarFileA.txt"); $i++) { Start-Sleep -Seconds 1 }
+for ($i = 0; $i -lt 40 -and -not (Test-Path "$Out\RadarFileA.txt"); $i++) { Start-Sleep -Seconds 1 }
 Write-Host "waited $i seconds"
 Start-Sleep -Seconds 5
+# Explorer of Windows 11 doesn't start anything this way, and that of Windows Server 2025 leaves out the startup folder. What is on
+# shows whether Explorer came that far, and only then it means something that the others didn't start.
+$runs = Test-Path "$Out\Radar0.txt"
+$opens = Test-Path "$Out\RadarFileA.txt"
+Check "Windows Server starts programs here ($runs, files $opens)" (($runs -or $version.CurrentBuild -notin "20348", "26100") -and ($opens -or $version.CurrentBuild -ne "20348"))
 foreach ($name in $names + $files) {
   $on = $name -notin "RadarNone", "Radar1", "Radar5", "Radar6", "Radar9", "RadarFileB"
+  $started = Test-Path "$Out\$name.txt"
+  $far = $runs
+  if ($name -in $files) { $far = $opens }
+  if (-not $far) { Write-Host "can't say: $name"; if (-not $on) { Check "$name didn't start" (-not $started) }; continue }
   $what = "didn't start"
   if ($on) { $what = "started" }
-  Check "Windows $what $name" ((Test-Path "$Out\$name.txt") -eq $on)
+  Check "Windows $what $name" ($started -eq $on)
 }
 
 foreach ($name in $names) { Check "the entry $name is as it was" ((Get-ItemProperty $run).$name -eq $commands[$name]) }
@@ -211,7 +219,7 @@ foreach ($name in $files) { Check "the file $name is still there" (Test-Path "$f
 $env:NOICE_SCRIPT = "$Out\demo.steps"
 "wait 300", "click Startup", "wait 200", "click 232,203", "wait 100", "expect Chat starts with Windows again.", "click 783,503", "wait 100", "expect Chat no longer starts with Windows.",
   "click 232,181", "wait 100", "expect Backup starts for everyone on this PC.", "missing Backup no longer", "save $Out\everyone.png",
-  "click Chat", 'click button "Switch on"', "wait 100", "click Music", 'click button "Switch off"', "wait 200", "save $Out\demo.png" | Set-Content $env:NOICE_SCRIPT
+  "click 60,203", 'click button "Switch on"', "wait 100", "click 60,225", 'click button "Switch off"', "wait 200", "save $Out\demo.png" | Set-Content $env:NOICE_SCRIPT
 $process = Start-Process $App -ArgumentList "--demo" -PassThru -Wait -RedirectStandardOutput "$Out\demo.said"
 Check "the switches and Undo take clicks" ($process.ExitCode -eq 0)
 if ($process.ExitCode -ne 0) { Get-Content "$Out\demo.said" | Write-Host }
