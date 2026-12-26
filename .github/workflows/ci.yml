@@ -1,0 +1,104 @@
+# Tests and builds Noirometer, and installs it on three kinds of Windows. A tag such as v0.1.0 also publishes what was built.
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Otherwise a mistake waits for somebody to click it away.
+  NOICE_QUIET: 1
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: test and build
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Get Noice 0.1.0
+        uses: actions/checkout@v7
+        with:
+          repository: Noiraverse/Noice
+          ref: 0ec3298f901a6f9c5efc2d443d37a046b4e39cf5c066cee96d32344d55cc8bb4
+          path: build/noice
+      - name: Get Noira 0.3.0
+        run: |
+          cp -r build/noice/libraries libraries
+          curl -fsSL -o build/noira.exe https://github.com/Noiraverse/Noira/releases/download/compiler-v0.3.0/noira.exe
+          echo "7415b3b3fbc98e7d3ce251994153f5f8437fee42864f3115858a6ca04be58a47  build/noira.exe" | sha256sum -c -
+      - name: The tag is the version
+        if: github.ref_type == 'tag'
+        run: test "$GITHUB_REF_NAME" = "v$(tr -d '\r\n' < version.txt)"
+      - run: build/noira.exe test tests.na
+      - run: build/noira.exe build main.na --window --out build/noirometer.exe
+      - run: build/noira.exe run release/label.na build/noirometer.exe
+      - name: Make the installer
+        run: MSYS2_ARG_CONV_EXCL='*' "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Q 'release\noirometer.iss'
+      - name: Put together what gets published
+        run: |
+          mkdir build/release
+          cp build/noirometer.exe build/Noirometer-Setup.exe libraries/noice/NOTICES.txt build/release
+          cd build/release
+          sha256sum --text *.exe | tee SHA256SUMS.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: noirometer
+          path: build/release
+
+  install:
+    name: install (${{ matrix.os }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: noirometer
+          path: build
+      - run: release/test.ps1
+        shell: pwsh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: window-${{ matrix.os }}
+          path: |
+            build/window.png
+            build/measure.txt
+
+  publish:
+    name: publish
+    if: github.ref_type == 'tag'
+    needs: [build, install]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: noirometer
+          path: build
+      # Versions below 1.0 are betas.
+      - run: |
+          beta=
+          case "$GITHUB_REF_NAME" in v0.*) beta=--prerelease ;; esac
+          gh release create "$GITHUB_REF_NAME" build/* --verify-tag $beta --title "Noirometer ${GITHUB_REF_NAME#v}" --notes-file "release/notes/$GITHUB_REF_NAME.md"
+        env:
+          GH_TOKEN: ${{ github.token }}

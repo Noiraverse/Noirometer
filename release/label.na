@@ -1,0 +1,140 @@
+# Puts the icon, the version and a manifest into noirometer.exe, because Noira doesn't write any of them. Windows only.
+# Start it in the folder of the project: `noira run release/label.na build/noirometer.exe`
+
+library "kernel32.dll"
+  fn begin_update(file: bytes, clean: int32) -> int = "BeginUpdateResourceW"
+  fn update(into: int, kind: int, id: int, language: int32, data: bytes, size: int32) -> int32 = "UpdateResourceW"
+  fn end_update(into: int, forget: int32) -> int32 = "EndUpdateResourceW"
+
+const icon = 3
+const icon_group = 14
+const version_info = 16
+const manifest = 24
+const english = 1033
+
+fn stop(why: text)
+  print_error(why)
+  exit(1)
+
+fn bytes_of(list: [int]) -> bytes
+  let out = bytes(length(list))
+  for i, one in list
+    put_byte(out, i, one)
+  return out
+
+fn push_int16(out: [int], n: int)
+  push(out, n % 256, n // 256 % 256)
+
+fn push_int32(out: [int], n: int)
+  push_int16(out, n % 65536)
+  push_int16(out, n // 65536)
+
+# Only for letters of ASCII, which is all there is here.
+fn push_wide(out: [int], what: text)
+  for i in 0..length(what)
+    push_int16(out, what[i])
+  push_int16(out, 0)
+
+fn fill_to_4(out: [int])
+  while length(out) % 4 != 0
+    push(out, 0)
+
+# One block of a version, with the size of all of it at its start: https://learn.microsoft.com/windows/win32/menurc/vs-versioninfo
+# `size` counts the bytes of a value, and the letters of a text.
+fn block(name: text, is_text: bool, size: int, value: [int], inside: [[int]]) -> [int]
+  let out: [int] = []
+  push_int16(out, 0)
+  push_int16(out, size)
+  if is_text
+    push_int16(out, 1)
+  else
+    push_int16(out, 0)
+  push_wide(out, name)
+  fill_to_4(out)
+  push_all(out, value)
+  for one in inside
+    fill_to_4(out)
+    push_all(out, one)
+  out[0] = length(out) % 256
+  out[1] = length(out) // 256
+  return out
+
+fn text_block(name: text, what: text) -> [int]
+  let value: [int] = []
+  push_wide(value, what)
+  return block(name, true, length(what) + 1, value, [])
+
+fn version_block(version: text) -> [int] or mistake
+  let parts: [int] = []
+  for part in split(version, ".")
+    push(parts, try int(part))
+  if length(parts) != 3
+    fail f"the version \"{version}\" isn't like 1.2.3"
+  let fixed: [int] = []
+  push_int32(fixed, 4277077181)
+  push_int32(fixed, 65536)
+  # The version of the file, and of what it belongs to.
+  for twice in 0..2
+    push_int32(fixed, parts[0] * 65536 + parts[1])
+    push_int32(fixed, parts[2] * 65536)
+  # No flags, for Windows NT, a program, and no time.
+  for n in [63, 0, 262148, 1, 0, 0, 0]
+    push_int32(fixed, n)
+  let texts = [text_block("CompanyName", "Noiraverse"), text_block("FileDescription", "Noirometer"), text_block("FileVersion", version), text_block("InternalName", "noirometer"), text_block("LegalCopyright", "Apache License 2.0"), text_block("OriginalFilename", "noirometer.exe"), text_block("ProductName", "Noirometer"), text_block("ProductVersion", version)]
+  # 040904B0 is English in Unicode, and so are the two numbers after it.
+  let strings = block("StringFileInfo", true, 0, [], [block("040904B0", true, 0, [], texts)])
+  let languages = block("VarFileInfo", true, 0, [], [block("Translation", false, 4, [9, 4, 176, 4], [])])
+  return block("VS_VERSION_INFO", false, length(fixed), fixed, [strings, languages])
+
+fn int_at(data: text, at: int, count: int) -> int
+  let out = 0
+  for i in 0..count
+    out += shift_left(data[at + i], 8 * i)
+  return out
+
+fn put(into: int, kind: int, id: int, data: [int])
+  if update(into, kind, id, english, bytes_of(data), length(data)) == 0
+    stop(f"Windows didn't take part {id} of kind {kind}.")
+
+# An .ico file lists its pictures with their places. In a program, each picture is a part of its own, and the list has their numbers.
+fn put_icon(into: int, data: text)
+  let count = int_at(data, 4, 2)
+  let list: [int] = []
+  for i in 0..6
+    push(list, data[i])
+  for i in 0..count
+    let about = 6 + i * 16
+    let size = int_at(data, about + 8, 4)
+    let from = int_at(data, about + 12, 4)
+    let picture: [int] = []
+    for k in from..from + size
+      push(picture, data[k])
+    put(into, icon, i + 1, picture)
+    for k in 0..12
+      push(list, data[about + k])
+    push_int16(list, i + 1)
+  # Noice shows the icon with the number 1 in the window.
+  put(into, icon_group, 1, list)
+
+fn main()
+  if platform() != "windows" or length(args()) != 1
+    stop("usage, on Windows: noira run release/label.na PROGRAM.exe")
+  let file = args()[0]
+  let version = trim(try read_file("version.txt"))
+  let about = try version_block(version)
+  let picture = try read_file("release/noirometer.ico")
+  let words = try read_file("release/noirometer.manifest")
+  let path: [int] = []
+  push_wide(path, file)
+  let into = begin_update(bytes_of(path), 0)
+  if into == 0
+    stop(f"Can't open {file}.")
+  put_icon(into, picture)
+  put(into, version_info, 1, about)
+  let letters: [int] = []
+  for i in 0..length(words)
+    push(letters, words[i])
+  put(into, manifest, 1, letters)
+  if end_update(into, 0) == 0
+    stop(f"Can't write {file}.")
+  print(f"{file} is version {version} now")

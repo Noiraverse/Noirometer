@@ -33,12 +33,20 @@ There is also a small version for the terminal, with the list, sorting, search, 
 
 ## Build it
 
-You need Noira 0.3.1, and Noice 0.1.0 for the window.
+You need Noira 0.3.0 or later, and Noice 0.1.0 for the window.
 
 1. Copy Noice's `libraries` folder into this one.
 2. `noira build main.na --window --out noirometer.exe`
 
 That makes one file, which needs nothing beside it. From Linux, add `--for windows`.
+
+For the installer, on Windows and with [Inno Setup 6](https://jrsoftware.org/isinfo.php):
+
+1. `noira build main.na --window --out build/noirometer.exe`
+2. `noira run release/label.na build/noirometer.exe` puts the icon and the version into it.
+3. `ISCC release\noirometer.iss` makes `build\Noirometer-Setup.exe`.
+
+GitHub does all of this for every change, and installs the result on Windows Server 2022 and 2025 and on Windows 11 for ARM.
 
 The terminal version doesn't need Noice: `noira build terminal.na --out noirometer-terminal`
 
@@ -56,6 +64,7 @@ The terminal version doesn't need Noice: `noira build terminal.na --out noiromet
 | `acts.na` | Ending a program, and asking about it |
 | `demo.na` | The made-up programs |
 | `measure.na` | Counts the app's own processor time |
+| [release/](release) | The icon, the version and the installer, and a test that installs it |
 | [reader/](reader) | The first test: reading the list from Windows, in Noira and in Rust |
 | [race/](race) | Measures task managers side by side on Windows |
 | [docs/first-numbers.md](docs/first-numbers.md) | How it's measured, and the results so far |

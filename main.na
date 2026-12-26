@@ -38,6 +38,8 @@ fn read_whole(app: App, pc: Pc) or mistake
     try read_linux_pc(pc, app.view == 2)
 
 fn main()
+  if platform() == "windows"
+    say_open()
   let app = App(demo=contains(args(), "--demo"))
   let r = Reader()
   let pc = Pc()
