@@ -1,4 +1,5 @@
-# Tests and builds Task Radar, and installs it on three kinds of Windows. A tag such as v0.1.0 also publishes what was built.
+# Tests and builds Task Radar, and installs it on three kinds of Windows. The button "Run workflow" on GitHub also publishes what
+# was built, as the version in version.txt, and so does a tag such as v0.1.1.
 name: CI
 
 on:
@@ -7,6 +8,11 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish it when all tests pass
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -83,7 +89,7 @@ jobs:
 
   publish:
     name: publish
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' || inputs.publish
     needs: [build, install]
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -97,8 +103,9 @@ jobs:
           path: build
       # Versions below 1.0 are betas.
       - run: |
+          tag="v$(cat version.txt)"
           beta=
-          case "$GITHUB_REF_NAME" in v0.*) beta=--prerelease ;; esac
-          gh release create "$GITHUB_REF_NAME" build/* --verify-tag $beta --title "Task Radar ${GITHUB_REF_NAME#v}" --notes-file "release/notes/$GITHUB_REF_NAME.md"
+          case "$tag" in v0.*) beta=--prerelease ;; esac
+          gh release create "$tag" build/* --target "$GITHUB_SHA" $beta --title "Task Radar ${tag#v}" --notes-file "release/notes/$tag.md"
         env:
           GH_TOKEN: ${{ github.token }}

@@ -1,6 +1,6 @@
 # Where it stopped, and what comes next
 
-The beta, version 0.1.0. GitHub builds it, installs it on three kinds of Windows, and publishes it when a tag such as `v0.1.0` is pushed. Its text for the release page is in `release/notes`. The window uses Noice 0.1.0, which has no SDL and only opens windows on Windows for now.
+The first beta, version 0.1.1. GitHub builds it and installs it on three kinds of Windows. "Run workflow" on the page of the [CI workflow](https://github.com/Noiraverse/TaskRadar/actions/workflows/ci.yml) publishes the version in `version.txt`, with the text of that version in `release/notes`. The window uses Noice 0.1.0, which has no SDL and only opens windows on Windows for now.
 
 ## The terminal version against btop
 
