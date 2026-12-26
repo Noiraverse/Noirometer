@@ -75,7 +75,10 @@ $remover = "$folder\unins000.exe"
 $null = Run $remover $silent
 Check "it can't be uninstalled while it is open" ((Test-Path $app) -and -not $process.HasExited)
 
-Check "a new version installs over the open one" ((Run $setup $silent) -eq 0)
+$log = "$((Resolve-Path $Out).Path)\update.txt"
+$code = Run $setup ($silent + "/LOG=`"$log`"")
+if ($code -ne 0) { Get-Content $log | Write-Host }
+Check "a new version installs over the open one ($code)" ($code -eq 0)
 Check "and closes it first" $process.WaitForExit(5000)
 
 $process = Open-App
