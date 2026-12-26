@@ -48,31 +48,88 @@ $version = Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion"
 Write-Host "$($version.ProductName) $($version.DisplayVersion) $($version.CurrentBuild).$($version.UBR), session $((Get-Process -Id $PID).SessionId), $env:USERNAME"
 Show-All "before"
 
-$names = "TaskRadarTestOn", "TaskRadarTestOff", "TaskRadarTestSix"
+# One entry for each first byte that could be there, one without any, and a file in the startup folder.
+$exe = "$Out\programs"
+$null = New-Item -ItemType Directory -Force $exe
+if (-not (Test-Path $run)) { $null = New-Item $run }
+$names = @("RadarNone")
+for ($i = 0; $i -lt 10; $i++) {
+  $names += "Radar$i"
+  Set-State "Run" "Radar$i" ([byte[]]($i, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+}
 foreach ($name in $names) {
-  Set-ItemProperty $run $name "cmd.exe /c echo started > `"$Out\$name.txt`""
+  Copy-Item "$env:SystemRoot\System32\cmd.exe" "$exe\$name.exe"
+  Set-ItemProperty $run $name "`"$exe\$name.exe`" /c echo started > `"$Out\$name.txt`""
 }
-"@echo started > `"$Out\TaskRadarTestFile.txt`"" | Set-Content "$folder\TaskRadarTestFile.cmd"
-Set-State "Run" "TaskRadarTestSix" ([byte[]](6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
-Show-All "with entries of our own"
+"@echo started > `"$Out\RadarFile.txt`"" | Set-Content "$folder\RadarFile.cmd"
 
-# The Task Manager of Windows, at its page for startup programs.
 $ui = [System.Windows.Automation.AutomationElement]
+$scope = [System.Windows.Automation.TreeScope]
 $all = [System.Windows.Automation.Condition]::TrueCondition
-function Get-Manager {
-  foreach ($window in $ui::RootElement.FindAll("Children", $all)) {
-    if ($window.Current.ClassName -eq "TaskManagerWindow") { return $window }
-  }
+function Find-By($from, $property, [string]$value) {
+  return $from.FindFirst($scope::Descendants, (New-Object System.Windows.Automation.PropertyCondition $property, $value))
 }
-function Show-Tree($window) {
-  foreach ($one in $window.FindAll("Descendants", $all)) {
-    $c = $one.Current
-    if ($c.Name -or $c.AutomationId) { Write-Host "  $($c.ControlType.ProgrammaticName) '$($c.Name)' id=$($c.AutomationId) class=$($c.ClassName) on=$($c.IsEnabled) patterns=$(($one.GetSupportedPatterns() | ForEach-Object { $_.ProgrammaticName -replace 'PatternIdentifiers.Pattern', '' }) -join ',')" }
+function Press($button) { $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
+function Choose($item) { $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select() }
+
+# The Task Manager of Windows, at its page for startup programs. Windows Server 2022 opens a small window first.
+function Open-Manager {
+  Start-Process taskmgr.exe -ArgumentList "/0", "/startup"
+  for ($i = 0; $i -lt 20; $i++) {
+    Start-Sleep -Seconds 1
+    $script:window = $ui::RootElement.FindFirst($scope::Children, (New-Object System.Windows.Automation.PropertyCondition $ui::ClassNameProperty, "TaskManagerWindow"))
+    if ($window -and (Find-By $window $ui::NameProperty "RadarNone")) { return }
+    if ($window) {
+      $more = Find-By $window $ui::NameProperty "More details"
+      if ($more) { Press $more; Start-Sleep -Seconds 2 }
+      $tab = Find-By $window $ui::NameProperty "Startup"
+      if ($tab) { try { Choose $tab } catch { } }
+    }
   }
+  Write-Host "the Task Manager doesn't show the entries"
+  foreach ($one in $window.FindAll($scope::Descendants, $all)) { if ($one.Current.Name) { Write-Host "  $($one.Current.ControlType.ProgrammaticName) '$($one.Current.Name)'" } }
 }
-Start-Process taskmgr.exe -ArgumentList "/0", "/startup"
-Start-Sleep -Seconds 15
-Save-Screen "manager"
-$window = Get-Manager
-if (-not $window) { Write-Host "no Task Manager window"; foreach ($w in $ui::RootElement.FindAll("Children", $all)) { Write-Host "  '$($w.Current.Name)' $($w.Current.ClassName)" } }
-else { Show-Tree $window }
+function Close-Manager { Get-Process taskmgr -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Seconds 1 }
+function Get-Shown([string]$name) {
+  $item = Find-By $window $ui::NameProperty $name
+  if (-not $item) { return "not in the list" }
+  foreach ($one in $item.FindAll($scope::Descendants, $all)) { if ($one.Current.Name -in "Enabled", "Disabled") { return $one.Current.Name } }
+  return "no status"
+}
+function Switch-There([string]$name, [string]$button) {
+  $item = Find-By $window $ui::NameProperty $name
+  if (-not $item) { Write-Host "$name isn't there"; return }
+  Choose $item
+  Start-Sleep -Milliseconds 700
+  $press = Find-By $window $ui::NameProperty $button
+  if (-not $press -or -not $press.Current.IsEnabled) { Write-Host "$name has no $button"; return }
+  Press $press
+  Start-Sleep -Milliseconds 1200
+}
+
+Open-Manager
+Write-Host "== what the Task Manager says"
+foreach ($name in $names + "RadarFile") { Write-Host "$name $(Get-Shown $name)" }
+Write-Host "== what it writes"
+foreach ($pair in ("Run", "RadarNone", "RadarNone"), ("Run", "Radar6", "Radar6"), ("Run", "Radar4", "Radar4"), ("Run", "Radar0", "Radar0"), ("StartupFolder", "RadarFile", "RadarFile.cmd")) {
+  Switch-There $pair[1] "Disable"
+  Write-Host "$($pair[1]) off: $(Get-State $pair[0] $pair[2]), it says $(Get-Shown $pair[1])"
+  Switch-There $pair[1] "Enable"
+  Write-Host "$($pair[1]) on: $(Get-State $pair[0] $pair[2]), it says $(Get-Shown $pair[1])"
+}
+Close-Manager
+
+# Explorer starts these programs once for each time that somebody signs in. Without its note about that, it does so again.
+$sessions = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\SessionInfo"
+Get-ChildItem $sessions -Recurse -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "note: $($_.Name)" }
+Get-Process explorer -ErrorAction SilentlyContinue | Stop-Process -Force
+Remove-Item $sessions -Recurse -Force -ErrorAction SilentlyContinue
+Start-Sleep -Seconds 1
+if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }
+for ($i = 0; $i -lt 40 -and -not (Test-Path "$Out\Radar2.txt"); $i++) { Start-Sleep -Seconds 1 }
+Start-Sleep -Seconds 12
+Write-Host "== what Windows started"
+foreach ($name in $names + "RadarFile") { Write-Host "$name $(Test-Path "$Out\$name.txt")" }
+
+foreach ($name in $names) { Remove-ItemProperty $run $name }
+Remove-Item "$folder\RadarFile.cmd"
