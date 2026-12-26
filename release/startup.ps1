@@ -1,7 +1,7 @@
 # Compares Task Radar with Windows. It makes startup entries of its own, switches them in the Task Manager of Windows and in Task
 # Radar, looks whether both write and show the same, and then lets Windows start what is on. For that it starts Explorer again, so
-# it is meant for the computers of GitHub: release/startup.ps1 -App TaskRadar.exe -Started started.exe -Out FOLDER
-param([string]$App = "build/TaskRadar.exe", [string]$Started = "build/started.exe", [string]$Out = "build/startup")
+# it is meant for the computers of GitHub: release/startup.ps1 -App TaskRadar.exe -Starter started.exe -Out FOLDER
+param([string]$App = "build/TaskRadar.exe", [string]$Starter = "build/started.exe", [string]$Out = "build/startup")
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
 
@@ -70,7 +70,7 @@ for ($i = 0; $i -lt 10; $i++) {
 $commands = @{}
 foreach ($name in $names) {
   # Without a description in it, so that the Task Manager can only call it by the name of its file.
-  Copy-Item $Started "$exe\$name.exe"
+  Copy-Item $Starter "$exe\$name.exe"
   $commands[$name] = "`"$exe\$name.exe`" `"$Out\$name.txt`""
   Set-ItemProperty $run $name $commands[$name]
 }
