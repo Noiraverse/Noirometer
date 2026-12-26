@@ -4,6 +4,7 @@ use pc
 use program_icons
 use terminal
 use startup
+use news
 use registry
 use switches
 use windows
@@ -244,3 +245,18 @@ fn test_only_last_change()
   # Those for everyone are never the ones that were switched here.
   push(s.changes, Change(name="Backup", list="Run", id="Backup", on=true))
   expect(not can_undo(s, 2) and why_not(s.entries[2]) != "" and why_not(s.entries[0]) == "")
+
+fn test_own_version()
+  expect(trim(read_file("version.txt")) == own_version)
+
+fn test_newer()
+  expect(is_newer("0.1.10", "0.1.9") and is_newer("v1.0.0", "0.9.9") and is_newer("0.2.0", "0.1.14"))
+  expect(not is_newer("0.1.9", "0.1.10") and not is_newer("0.1.9", "v0.1.9"))
+  # What isn't a version never counts, because it also goes into an address.
+  expect(not is_newer("9.9", "0.1.0") and not is_newer("9.9.9/x", "0.1.0") and not is_newer("9..9", "0.1.0"))
+
+fn test_newest()
+  let body = "[{\"tag_name\": \"v0.1.9\"}, {\"tag_name\": \"v0.1.14\", \"name\": \"x\"}, {\"tag_name\": \"test\"}]"
+  expect(newest_in(body) == "0.1.14")
+  let none_there = newest_in("{\"message\": \"API rate limit exceeded\"}") else "a mistake"
+  expect(none_there == "a mistake")

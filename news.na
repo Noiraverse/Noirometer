@@ -1,0 +1,150 @@
+# Looks whether there is a newer version of Task Radar, and has the page About. It asks GitHub once a day for the list of versions
+# and sends nothing about the person or the PC. A setting turns that off.
+use noice
+
+# The same as in version.txt, which a test looks at.
+const own_version = "0.1.15"
+const list_address = "https://api.github.com/repos/Noiraverse/TaskRadar/releases?per_page=10"
+const page_address = "https://github.com/Noiraverse/TaskRadar/releases/tag/v"
+const home_address = "https://github.com/Noiraverse/TaskRadar"
+# The window comes first, and a try that went wrong comes again after an hour. In microseconds.
+const first_look = 5000000
+const next_look = 3600000000
+
+# `found` is a newer version, or "", and `later` the one that the person doesn't want to hear about again. `day` is when it looked
+# last, `job` the question that has no answer yet, and `asked` whether the person asked it.
+record News on=true day="" later="" found="" job=0 asked=false said="" at=0
+
+# The parts of a version such as 0.1.15 or v0.1.15, or an empty list when it is something else.
+fn version_parts(what: text) -> [int]
+  let out: [int] = []
+  let rest = what
+  if starts_with(rest, "v")
+    rest = slice(rest, 1, length(rest))
+  let parts = split(rest, ".")
+  if length(parts) != 3
+    return out
+  for part in parts
+    if part == "" or length(part) > 6
+      return []
+    for i in 0..length(part)
+      if part[i] < 48 or part[i] > 57
+        return []
+    let value = int(part) else 0
+    push(out, value)
+  return out
+
+fn is_newer(what: text, than: text) -> bool
+  let a = version_parts(what)
+  let b = version_parts(than)
+  if length(a) != 3 or length(b) != 3
+    return false
+  for i in 0..3
+    if a[i] != b[i]
+      return a[i] > b[i]
+  return false
+
+# The newest version in GitHub's answer, without its v.
+fn newest_in(body: text) -> text or mistake
+  let data = try noice.read_json(body)
+  let out = ""
+  for one in noice.json_all(data, 0)
+    let tag = noice.json_text(data, noice.json_at(data, one, "tag_name"))
+    if length(version_parts(tag)) == 3 and (out == "" or is_newer(tag, out))
+      out = tag
+  if out == ""
+    fail "GitHub's answer has no version in it"
+  if starts_with(out, "v")
+    out = slice(out, 1, length(out))
+  return out
+
+fn why_no_version(body: text) -> text
+  newest_in(body) else problem
+    return problem.message
+  return ""
+
+fn keep_news(news: News, settings: noice.Settings, write: bool)
+  if write
+    noice.set_setting(settings, "news", text(news.on))
+    noice.set_setting(settings, "news day", news.day)
+    noice.set_setting(settings, "news later", news.later)
+    return
+  news.on = noice.setting(settings, "news", "true") == "true"
+  news.day = noice.setting(settings, "news day", "")
+  news.later = noice.setting(settings, "news later", "")
+
+fn ask_for_news(window: noice.Window, news: News, demo: bool)
+  news.said = ""
+  if demo
+    news.found = "9.9.9"
+    return
+  news.job = noice.ask_web(window, list_address) else problem
+    if news.asked
+      news.said = f"Can't look for a new version: {problem.message}"
+    return
+
+# Once a frame: looks when it is time to, and takes the answer. Only a person who asked hears that something went wrong.
+fn follow_news(window: noice.Window, news: News, demo: bool)
+  let now = clock()
+  if news.at == 0
+    news.at = now + first_look
+  if news.on and not demo and news.job == 0 and now >= news.at
+    news.at = now + next_look
+    if news.day != noice.today()
+      news.asked = false
+      ask_for_news(window, news, demo)
+  if news.job == 0
+    return
+  let answer = noice.web_answer(window, news.job)
+  if not answer.done
+    return
+  news.job = 0
+  let trouble = answer.problem
+  if trouble == "" and answer.status != 200
+    trouble = f"GitHub answered with {answer.status}."
+  let newest = ""
+  if trouble == ""
+    trouble = why_no_version(answer.body)
+  if trouble != ""
+    if news.asked
+      news.said = f"Can't look for a new version: {trouble}"
+    return
+  newest = newest_in(answer.body) else ""
+  news.day = noice.today()
+  if is_newer(newest, own_version) and (news.asked or newest != news.later)
+    news.found = newest
+  else if news.asked
+    news.said = "You have the newest version."
+
+# A line at the top of every page. `later` keeps quiet until the version after this one.
+fn news_line(ui: noice.Ui, news: News)
+  noice.start_row(ui, [0.0, 120.0, 80.0])
+  noice.words(ui, f"Task Radar {news.found} is out. You have {own_version}.", ui.front)
+  if noice.button(ui, "Open its page")
+    noice.open_link(page_address + news.found)
+  if noice.button(ui, "Later")
+    news.later = news.found
+    news.found = ""
+  noice.end_row(ui)
+
+fn about_page(window: noice.Window, ui: noice.Ui, news: News, demo: bool)
+  noice.start_column(ui, [])
+  noice.label(ui, f"Task Radar {own_version}", 1.5)
+  noice.words(ui, "An open-source task manager, made with Noira and Noice.", ui.quiet)
+  noice.start_row(ui, [160.0, 200.0, 0.0])
+  if noice.button(ui, "Open its website")
+    noice.open_link(home_address)
+  noice.start_off(ui, news.job != 0)
+  let looks = noice.button(ui, "Look for a new version")
+  noice.end_off(ui)
+  if looks and news.job == 0
+    news.asked = true
+    ask_for_news(window, news, demo)
+  let said = news.said
+  if news.job != 0 and news.asked
+    said = "Looking..."
+  noice.words(ui, said, ui.quiet)
+  noice.end_row(ui)
+  news.on = noice.check(ui, "Look for a new version once a day", news.on)
+  noice.words(ui, "It asks GitHub for the list of versions, and sends nothing about you or your PC. GitHub sees your internet address, as every website does. Nothing is downloaded or installed by itself.", ui.quiet)
+  noice.end_column(ui)

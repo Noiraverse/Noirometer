@@ -155,6 +155,23 @@ function Test-State([string]$list, [string]$name, [int]$first) {
   Check "$name has ${first}: $state" ($state.StartsWith("Binary 0$first 00 00 00 ") -and $zeros -eq ($first % 2 -eq 0))
 }
 
+# Where Windows keeps the state of startup programs from the Microsoft Store.
+$store = "HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel"
+function Show-Store([string]$when) {
+  Write-Host "== store apps $when"
+  Get-ChildItem "$store\SystemAppData" -ErrorAction SilentlyContinue | ForEach-Object {
+    $family = $_.PSChildName
+    foreach ($task in Get-ChildItem $_.PSPath -ErrorAction SilentlyContinue) {
+      if ($null -ne $task.GetValue("State")) { Write-Host "store: $family $($task.PSChildName): $(($task.GetValueNames() | ForEach-Object { "$_=$($task.GetValue($_)) ($($task.GetValueKind($_)))" }) -join ', ')" }
+    }
+  }
+}
+Show-Store "before"
+foreach ($one in Get-ChildItem "$store\Repository\Packages" -ErrorAction SilentlyContinue | Select-Object -First 400) {
+  if ($one.PSChildName -match "Terminal|Copilot") { Write-Host "package: $($one.PSChildName) $(($one.GetValueNames() | ForEach-Object { "$_=$($one.GetValue($_))" }) -join ', ')" }
+}
+Get-AppxPackage | Where-Object { $_.Name -match "Terminal|Copilot" } | ForEach-Object { $m = [xml](Get-Content "$($_.InstallLocation)\AppxManifest.xml"); Write-Host "manifest: $($_.PackageFullName)"; $m.GetElementsByTagName("desktop:Extension") + $m.GetElementsByTagName("uap5:Extension") | ForEach-Object { Write-Host "  $($_.OuterXml)" } }
+
 $manager = Open-Manager
 Check "only Windows Server 2022 has no page for startup programs" ($manager -or $version.CurrentBuild -eq "20348")
 if ($manager) {
@@ -174,6 +191,18 @@ if ($manager) {
 }
 
 $eight = Get-State "Run" "Radar8"
+if ($manager) {
+  $null = Open-Manager
+  foreach ($name in "Terminal", "Copilot") {
+    Write-Host "store: $name is $(Get-Shown $name)"
+    Switch-There $name "Enable"
+    Show-Store "after switching on $name"
+    Switch-There $name "Disable"
+    Show-Store "after switching it off"
+  }
+  Close-Manager
+}
+
 # The same in Task Radar: with the button, with Enter, and back with Undo.
 Use-Radar "first" 'click "RadarNone"', 'click button "Switch off"', "wait 200", 'click "Radar6"', "key Enter", "wait 200", 'click "Radar3"', 'click button "Switch on"', "wait 200", 'click "Radar7"', "key Enter", "wait 200", 'click "RadarFileB.cmd"', 'click button "Switch off"', "wait 200", 'click "Radar2"', 'click button "Switch off"', "wait 200", 'click "Undo #1"', "wait 200", 'click "Radar8"', "key Enter"
 Show-Picture "first"
@@ -242,6 +271,18 @@ $process = Start-Process $App -ArgumentList "--demo" -PassThru -Wait -RedirectSt
 Check "the switches and Undo take clicks" ($process.ExitCode -eq 0)
 if ($process.ExitCode -ne 0) { Get-Content "$Out\demo.said" | Write-Host }
 Show-Picture "demo"
+# The page About: the version check in the made-up PC finds one, and the real one asks GitHub.
+"wait 300", "click About", "wait 200", "expect Look for a new version once a day", 'click button "Look for a new version"', "wait 200", "expect Task Radar 9.9.9 is out", "save $Out\about.png", 'click button "Later"', "wait 200", "missing 9.9.9" | Set-Content $env:NOICE_SCRIPT
+$process = Start-Process $App -ArgumentList "--demo" -PassThru -Wait -RedirectStandardOutput "$Out\about.said"
+Check "the page About says when there is a new version" ($process.ExitCode -eq 0)
+if ($process.ExitCode -ne 0) { Get-Content "$Out\about.said" | Write-Host }
+Show-Picture "about"
+"wait 300", "click About", "wait 200", 'click button "Look for a new version"', "wait 8000", "show" | Set-Content $env:NOICE_SCRIPT
+Start-Process $App -Wait -RedirectStandardOutput "$Out\news.said"
+$said = "$(Get-Content "$Out\news.said" | Select-String "newest version|Can't look|is out")"
+Write-Host $said
+# GitHub answers only so many questions from one address in an hour, and its own computers share theirs.
+Check "it asks GitHub" ($said -match "You have the newest version|is out|with (403|429)")
 Show-Picture "everyone"
 
 foreach ($name in $names) { Remove-ItemProperty $run $name }

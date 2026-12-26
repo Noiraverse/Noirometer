@@ -4,7 +4,7 @@ name: Startup
 on:
   push:
     branches: [main]
-    paths: [startup.na, switches.na, registry.na, release/startup.ps1, ".github/workflows/startup.yml"]
+    paths: [startup.na, news.na, switches.na, registry.na, release/startup.ps1, ".github/workflows/startup.yml"]
   workflow_dispatch:
 
 permissions:
