@@ -1,6 +1,6 @@
 # Where it stopped, and what comes next
 
-The first beta, version 0.1.1. GitHub builds it and installs it on three kinds of Windows. "Run workflow" on the page of the [CI workflow](https://github.com/Noiraverse/TaskRadar/actions/workflows/ci.yml) publishes the version in `version.txt`, with the text of that version in `release/notes`. The window uses Noice 0.1.0, which has no SDL and only opens windows on Windows for now.
+Version 0.1.1 is the first beta. Since then, startup programs can be switched on and off. GitHub builds it and installs it on three kinds of Windows. "Run workflow" on the page of the [CI workflow](https://github.com/Noiraverse/TaskRadar/actions/workflows/ci.yml) publishes the version in `version.txt`, with the text of that version in `release/notes`. The window uses Noice 0.1.0, which has no SDL and only opens windows on Windows for now.
 
 ## The terminal version against btop
 
@@ -18,7 +18,7 @@ Without the 500, version 0.0.13 opened in 5.9 ms against 12.7 ms. btop shows mor
 1. Terminal: compare again on Linux, with several runs and with 2,000 more programs.
 2. Terminal: try it in Windows Terminal. It has only run in the classic console so far.
 3. The full race on Windows, on an open screen and with the Task Manager of Windows. [goals.md](goals.md) has what was measured on a hidden desktop.
-4. Startup programs: switch them on and off, and list Store apps and scheduled tasks too.
+4. Startup programs: list Store apps and scheduled tasks too, and switch those for everyone, which needs an administrator.
 5. A signature, so that Windows warns people less. SignPath signs open-source projects for free, but only after a first release.
 6. Say when there is a new version.
 7. Processes as a tree, priority, services.

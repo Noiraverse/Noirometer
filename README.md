@@ -33,8 +33,20 @@ The files aren't signed yet, so Windows will probably say "Windows protected you
 - Keeps the order, the view and the place of the window for the next time
 - Ends a program after asking. On Windows it refuses the ones that Windows can't run without
 - Draws the last minute of processor, memory, and reading and writing
-- Lists the programs that start with Windows, and whether they are on. It can't switch them yet, and leaves out Store apps and scheduled tasks
+- Lists the programs that start with Windows, and switches yours off and on. Each change has an Undo and stays in a history. [More about it](#startup-programs)
 - Has a page with charts for each core, the network and the graphics card
+
+### Startup programs
+
+A switch does the same as the one in the Task Manager of Windows, so both always show the same. Task Radar never deletes an entry, and switching one off doesn't end the program if it is running.
+
+Programs marked "Everyone" start for all people who use the PC. Only an administrator may switch those, and Task Radar can't ask for one yet. Apps from the Microsoft Store and scheduled tasks aren't in the list yet either.
+
+Microsoft doesn't document how Windows remembers which programs are off. [A test](release/startup.ps1) compares Task Radar with Windows on Windows 11 and on Windows Server 2022 and 2025. When Task Radar finds something there that it doesn't know, it changes nothing and tells you.
+
+The history is in `%APPDATA%\Task Radar\startup history.txt`, with the last 500 changes. If you uninstall Task Radar, the history goes away and the programs stay as you switched them.
+
+### In a terminal
 
 There is also a small version for the terminal, with the list, sorting, search, ending a program and the charts. It works on Linux and Windows.
 
@@ -70,10 +82,11 @@ The terminal version doesn't need Noice: `noira build terminal.na --out taskrada
 | `windows.na`, `linux.na` | What asks the system |
 | `pc.na`, `charts.na` | Each core, the network and the graphics card, and their charts |
 | `terminal.na` | Task Radar in a terminal. `terminal_linux.na` and `terminal_windows.na` read its keys, and `words.na` has its texts |
+| `startup.na`, `switches.na` | The programs that start with Windows, their switches and the history. `registry.na` reads and writes the registry |
 | `acts.na` | Ending a program, and asking about it |
 | `demo.na` | The made-up programs |
 | `measure.na` | Counts the app's own processor time |
-| [release/](release) | The icon, the version and the installer, and a test that installs it |
+| [release/](release) | The icon, the version and the installer, and tests that install it and compare its startup switches with Windows |
 | [reader/](reader) | The first test: reading the list from Windows, in Noira and in Rust |
 | [race/](race) | Measures task managers side by side on Windows |
 | [docs/first-numbers.md](docs/first-numbers.md) | How it's measured, and the results so far |

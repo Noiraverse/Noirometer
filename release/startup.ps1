@@ -159,7 +159,7 @@ if ($manager) {
 }
 
 # The same in Task Radar: with the button, with Enter, and back with Undo.
-Use-Radar "first" 'click "RadarNone"', 'click button "Switch off"', "wait 200", 'click "Radar6"', "key Enter", "wait 200", 'click "Radar3"', 'click button "Switch on"', "wait 200", 'click "Radar7"', "key Enter", "wait 200", 'click "RadarFileB.cmd"', 'click button "Switch off"', "wait 200", 'click "Radar2"', 'click button "Switch off"', "wait 200", 'click "Undo"', "wait 200", 'click "Radar8"', "key Enter"
+Use-Radar "first" 'click "RadarNone"', 'click button "Switch off"', "wait 200", 'click "Radar6"', "key Enter", "wait 200", 'click "Radar3"', 'click button "Switch on"', "wait 200", 'click "Radar7"', "key Enter", "wait 200", 'click "RadarFileB.cmd"', 'click button "Switch off"', "wait 200", 'click "Radar2"', 'click button "Switch off"', "wait 200", 'click "Undo #1"', "wait 200", 'click "Radar8"', "key Enter"
 Show-Picture "first"
 Test-State "Run" "RadarNone" 3
 Test-State "Run" "Radar6" 7
