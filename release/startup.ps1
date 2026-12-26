@@ -92,7 +92,8 @@ function Open-Manager {
     Start-Sleep -Seconds 1
     $script:window = $ui::RootElement.FindFirst($scope::Children, (New-Object System.Windows.Automation.PropertyCondition $ui::ClassNameProperty, "TaskManagerWindow"))
     if ($window -and (Find-By $window $ui::NameProperty "RadarNone")) {
-      # The list fills up for a moment.
+      # The list only has the rows that can be seen, and fills up for a moment.
+      try { $window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).SetWindowVisualState("Maximized") } catch { Write-Host "the Task Manager stays small: $_" }
       Start-Sleep -Seconds 3
       return $true
     }
@@ -101,7 +102,12 @@ function Open-Manager {
 }
 function Close-Manager { Get-Process taskmgr -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Seconds 1 }
 function Get-Shown([string]$name) {
-  $item = Find-By $window $ui::NameProperty $name
+  # The rows are made again now and then, and one can be missing for a moment.
+  for ($i = 0; $i -lt 20; $i++) {
+    $item = Find-By $window $ui::NameProperty $name
+    if ($item) { break }
+    Start-Sleep -Milliseconds 500
+  }
   if (-not $item) { return "not in the list" }
   foreach ($one in $item.FindAll($scope::Descendants, $all)) { if ($one.Current.Name -in "Enabled", "Disabled") { return $one.Current.Name } }
   return "no status"
