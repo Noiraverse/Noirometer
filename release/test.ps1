@@ -87,6 +87,9 @@ $null = $process.CloseMainWindow()
 Check "it closes" $process.WaitForExit(10000)
 Check "it closes well" ($process.ExitCode -eq 0)
 Check "it kept its settings" (Test-Path $settings)
+# As if somebody had switched a startup program.
+$history = "$env:APPDATA\Task Radar\startup history.txt"
+"" | Set-Content $history
 
 $null = Run $remover $silent
 # The uninstaller deletes itself a moment after it has ended.
@@ -94,4 +97,4 @@ for ($i = 0; $i -lt 50 -and (Test-Path $folder); $i++) { Start-Sleep -Millisecon
 Check "its folder is gone" (-not (Test-Path $folder))
 Check "the Start menu forgot it" (-not (Test-Path $shortcut))
 Check "Windows forgot it" (-not (Test-Path $entry))
-Check "its settings are gone" (-not (Test-Path $settings))
+Check "its settings and its history are gone" (-not (Test-Path (Split-Path $settings)))

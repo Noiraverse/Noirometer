@@ -38,6 +38,8 @@ The files aren't signed yet, so Windows will probably say "Windows protected you
 
 ### Startup programs
 
+![The page with startup programs: a switch for each, and below it what was changed, with Undo](assets/pictures/startup.png)
+
 A switch does the same as the one in the Task Manager of Windows, so a program that is off here is off there too. Task Radar never deletes an entry, and switching one off doesn't end the program if it is running.
 
 Programs marked "Everyone" start for all people who use the PC. Only an administrator may switch those, and Task Radar can't ask for one yet. Apps from the Microsoft Store and scheduled tasks aren't in the list yet either.
