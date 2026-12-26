@@ -33,12 +33,12 @@ The files aren't signed yet, so Windows will probably say "Windows protected you
 - Keeps the order, the view and the place of the window for the next time
 - Ends a program after asking. On Windows it refuses the ones that Windows can't run without
 - Draws the last minute of processor, memory, and reading and writing
-- Lists the programs that start with Windows, and switches yours off and on. Each change has an Undo and stays in a history. [More about it](#startup-programs)
+- Lists the programs that start with Windows, and switches yours off and on. A history keeps each change, with an Undo beside it. [More about it](#startup-programs)
 - Has a page with charts for each core, the network and the graphics card
 
 ### Startup programs
 
-A switch does the same as the one in the Task Manager of Windows, so both always show the same. Task Radar never deletes an entry, and switching one off doesn't end the program if it is running.
+A switch does the same as the one in the Task Manager of Windows, so a program that is off here is off there too. Task Radar never deletes an entry, and switching one off doesn't end the program if it is running.
 
 Programs marked "Everyone" start for all people who use the PC. Only an administrator may switch those, and Task Radar can't ask for one yet. Apps from the Microsoft Store and scheduled tasks aren't in the list yet either.
 

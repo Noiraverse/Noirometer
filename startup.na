@@ -9,8 +9,8 @@ const folder_path = "\\Microsoft\\Windows\\Start Menu\\Programs\\Startup"
 # How often the page looks whether something else changed the list, in microseconds.
 const look_again = 2000000
 
-# `undo` says which entry a message with "Undo" is about. `file` has the history, and is "" when there is no place for one.
-record Startup entries:[StartEntry] cells:[[text]] read_at=0 changes:[Change] past:[[text]] order:[int] file="" loaded=false said="" undo:{int: Change} lead=""
+# `file` has the history, and is "" when there is no place for one.
+record Startup entries:[StartEntry] cells:[[text]] read_at=0 changes:[Change] past:[[text]] order:[int] file="" loaded=false said="" lead=""
 
 fn new_entry(root: int, list: text, id: text, name: text, command: text) -> StartEntry
   let state = approved(root, list, id)
@@ -143,7 +143,7 @@ fn can_undo(s: Startup, which: int) -> bool
   return at >= 0 and s.entries[at].on == one.on and is_last(s.changes, which)
 
 # Switches an entry, writes that down, and says what happened.
-fn change_entry(ui: noice.Ui, s: Startup, which: int, on: bool, demo: bool)
+fn change_entry(s: Startup, which: int, on: bool, demo: bool)
   let one = s.entries[which]
   let why = ""
   if demo
@@ -161,9 +161,7 @@ fn change_entry(ui: noice.Ui, s: Startup, which: int, on: bool, demo: bool)
   let what = f"{one.name} no longer starts with Windows"
   if on
     what = f"{one.name} starts with Windows again"
-  s.said = ""
-  let message = noice.notice_with(ui, what, "Undo")
-  s.undo[message] = copy(change)
+  s.said = what + "."
   if s.file != "" and exists(s.file)
     # A second window of Task Radar may have added something.
     let there = read_file(s.file) else text_of_changes(s.changes)
@@ -175,14 +173,14 @@ fn change_entry(ui: noice.Ui, s: Startup, which: int, on: bool, demo: bool)
   fill_startup(s)
 
 # Brings an entry back to how it was before this change.
-fn undo_change(ui: noice.Ui, s: Startup, change: Change, demo: bool)
+fn undo_change(s: Startup, change: Change, demo: bool)
   let at = entry_of(s, change.list, change.id)
   if at < 0
     s.said = f"{change.name} isn't among the startup programs any more."
   else if s.entries[at].on != change.on
     s.said = f"{change.name} is already back to how it was."
   else
-    change_entry(ui, s, at, not change.on, demo)
+    change_entry(s, at, not change.on, demo)
 
 # Without a `key`, because two entries can have the same name.
 fn new_start_table() -> noice.Table
@@ -228,7 +226,7 @@ fn draw_switches(ui: noice.Ui, s: Startup, table: noice.Table)
     if top <= table.rows_top - row_high or top >= table.rows_top + table.high
       continue
     let one = s.entries[table.order[i]]
-    let back = ui.quiet
+    let back = noice.mixed(ui.back, ui.quiet, 0.6)
     if one.on
       back = ui.main
     let much = 1.0
@@ -261,7 +259,7 @@ fn startup_button(ui: noice.Ui, s: Startup, table: noice.Table, demo: bool)
   let pressed = noice.button(ui, what)
   noice.end_off(ui)
   if some and pressed
-    change_entry(ui, s, table.chosen, not s.entries[table.chosen].on, demo)
+    change_entry(s, table.chosen, not s.entries[table.chosen].on, demo)
 
 fn startup_page(ui: noice.Ui, s: Startup, table: noice.Table, past: noice.Table, demo: bool)
   if s.lead == ""
@@ -269,10 +267,6 @@ fn startup_page(ui: noice.Ui, s: Startup, table: noice.Table, past: noice.Table,
     s.read_at = 0
   if s.read_at == 0 or clock() - s.read_at > look_again
     look_at_startup(s, table, demo)
-  let answer = noice.notice_pressed(ui)
-  if answer != 0 and contains(s.undo, answer)
-    undo_change(ui, s, copy(s.undo[answer]), demo)
-    remove(s.undo, answer)
   let parts = [0.0]
   if length(s.past) > 0
     parts = [0.0, -1.0, 122.0]
@@ -295,7 +289,7 @@ fn startup_page(ui: noice.Ui, s: Startup, table: noice.Table, past: noice.Table,
   if does == 1 and table.chosen >= 0 and table.chosen < length(s.entries)
     noice.copy_text(s.entries[table.chosen].command)
   if turn >= 0 and turn < length(s.entries)
-    change_entry(ui, s, turn, not s.entries[turn].on, demo)
+    change_entry(s, turn, not s.entries[turn].on, demo)
   if length(parts) > 1
     noice.words(ui, "What you changed here", ui.quiet)
     for i, row in s.past
@@ -307,7 +301,7 @@ fn startup_page(ui: noice.Ui, s: Startup, table: noice.Table, past: noice.Table,
     if opened and not ui.click
       back = past.chosen
     if back >= 0 and back < length(s.order) and s.past[back][3] != ""
-      undo_change(ui, s, copy(s.changes[s.order[back]]), demo)
+      undo_change(s, copy(s.changes[s.order[back]]), demo)
   noice.end_column(ui)
   let on = 0
   for one in s.entries

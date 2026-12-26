@@ -91,7 +91,11 @@ function Open-Manager {
   for ($i = 0; $i -lt 20; $i++) {
     Start-Sleep -Seconds 1
     $script:window = $ui::RootElement.FindFirst($scope::Children, (New-Object System.Windows.Automation.PropertyCondition $ui::ClassNameProperty, "TaskManagerWindow"))
-    if ($window -and (Find-By $window $ui::NameProperty "RadarNone")) { return $true }
+    if ($window -and (Find-By $window $ui::NameProperty "RadarNone")) {
+      # The list fills up for a moment.
+      Start-Sleep -Seconds 3
+      return $true
+    }
   }
   return $false
 }
@@ -158,6 +162,7 @@ if ($manager) {
   Close-Manager
 }
 
+$eight = Get-State "Run" "Radar8"
 # The same in Task Radar: with the button, with Enter, and back with Undo.
 Use-Radar "first" 'click "RadarNone"', 'click button "Switch off"', "wait 200", 'click "Radar6"', "key Enter", "wait 200", 'click "Radar3"', 'click button "Switch on"', "wait 200", 'click "Radar7"', "key Enter", "wait 200", 'click "RadarFileB.cmd"', 'click button "Switch off"', "wait 200", 'click "Radar2"', 'click button "Switch off"', "wait 200", 'click "Undo #1"', "wait 200", 'click "Radar8"', "key Enter"
 Show-Picture "first"
@@ -167,7 +172,8 @@ Test-State "Run" "Radar3" 2
 Test-State "Run" "Radar7" 6
 Test-State "Run" "Radar2" 2
 Test-State "StartupFolder" "RadarFileB.cmd" 3
-Check "it left alone what it doesn't know" ((Get-State "Run" "Radar8") -eq "Binary 08 00 00 00 00 00 00 00 00 00 00 00")
+Check "it left alone what it doesn't know" ((Get-State "Run" "Radar8") -eq $eight)
+Write-Host "Radar8: $eight, now $(Get-State "Run" "Radar8")"
 $history = "$env:APPDATA\Task Radar\startup history.txt"
 Get-Content $history | Write-Host
 Check "the history has 7 changes" (@(Get-Content $history).Count -eq 7)
@@ -175,7 +181,8 @@ Check "the history has 7 changes" (@(Get-Content $history).Count -eq 7)
 if ($manager) {
   $null = Open-Manager
   foreach ($one in ("RadarNone", "Disabled"), ("Radar6", "Disabled"), ("Radar3", "Enabled"), ("Radar7", "Enabled"), ("Radar2", "Enabled"), ("RadarFileB", "Disabled")) {
-    Check "the Task Manager shows $($one[0]) as $($one[1]) after Task Radar switched it" ((Get-Shown $one[0]) -eq $one[1])
+    $shown = Get-Shown $one[0]
+    Check "the Task Manager shows $($one[0]) as $($one[1]) after Task Radar switched it ($shown)" ($shown -eq $one[1])
   }
   Close-Manager
 }
@@ -200,10 +207,14 @@ foreach ($name in $names + $files) {
 foreach ($name in $names) { Check "the entry $name is as it was" ((Get-ItemProperty $run).$name -eq $commands[$name]) }
 foreach ($name in $files) { Check "the file $name is still there" (Test-Path "$folder\$name.cmd") }
 
-# A picture of the made-up PC, with some changes.
+# The made-up PC: a click on a switch, a click on Undo, a program for everyone, and a picture with some changes.
 $env:NOICE_SCRIPT = "$Out\demo.steps"
-"wait 300", "click Startup", "wait 200", "click Chat", 'click button "Switch on"', "wait 200", "click Music", 'click button "Switch off"', "wait 200", "save $Out\demo.png", "click Backup", "wait 9000", "save $Out\everyone.png" | Set-Content $env:NOICE_SCRIPT
-Start-Process $App -ArgumentList "--demo" -Wait
+"wait 300", "click Startup", "wait 200", "click 232,203", "wait 100", "expect Chat starts with Windows again.", "click 783,503", "wait 100", "expect Chat no longer starts with Windows.",
+  "click 232,181", "wait 100", "expect Backup starts for everyone on this PC.", "missing Backup no longer", "save $Out\everyone.png",
+  "click Chat", 'click button "Switch on"', "wait 100", "click Music", 'click button "Switch off"', "wait 200", "save $Out\demo.png" | Set-Content $env:NOICE_SCRIPT
+$process = Start-Process $App -ArgumentList "--demo" -PassThru -Wait -RedirectStandardOutput "$Out\demo.said"
+Check "the switches and Undo take clicks" ($process.ExitCode -eq 0)
+if ($process.ExitCode -ne 0) { Get-Content "$Out\demo.said" | Write-Host }
 Show-Picture "demo"
 Show-Picture "everyone"
 
