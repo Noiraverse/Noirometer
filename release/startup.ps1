@@ -108,7 +108,11 @@ function Get-Shown([string]$name) {
     if ($item) { break }
     Start-Sleep -Milliseconds 500
   }
-  if (-not $item) { return "not in the list" }
+  if (-not $item) {
+    Write-Host "the list: $(($window.FindAll($scope::Descendants, $all) | Where-Object { $_.Current.ClassName -like "Tm*Item*" } | ForEach-Object { "'$($_.Current.Name)'" }) -join ", ")"
+    Save-Screen "missing"
+    return "not in the list"
+  }
   foreach ($one in $item.FindAll($scope::Descendants, $all)) { if ($one.Current.Name -in "Enabled", "Disabled") { return $one.Current.Name } }
   return "no status"
 }
